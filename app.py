@@ -2,8 +2,7 @@
 from dash import Dash, html, dcc, Input, Output, State, ctx, no_update
 import plotly.express as px
 import pandas as pd
-from urllib.parse import urlparse
-from probar_tiktok import obtener_descripcion
+from probar_tiktok import normalizar_url, obtener_descripcion
 from procesar_texto import extraer_pista_ubicacion
 from buscar_coordenadas import buscar_coordenadas
 
@@ -95,22 +94,10 @@ def comprobar_url(n_clicks, url):
     if not url:
         return "Introduce primero una URL de TikTok."
 
-    # Analizar la dirección web
-    enlace = urlparse(url.strip())
+    url = normalizar_url(url)
+    if not url:
+        return "El enlace debe apuntar a un vídeo de TikTok."
 
-    # Dominios de TikTok que aceptamos
-    dominios_validos = [
-        "www.tiktok.com",
-        "tiktok.com",
-        "vm.tiktok.com",
-        "vt.tiktok.com",
-        "m.tiktok.com"
-    ]
-
-    if enlace.scheme not in ["http", "https"] or enlace.hostname not in dominios_validos:
-        return "El enlace introducido no es una URL válida de TikTok."
-
-    
     # Intentar obtener la descripción del vídeo
     descripcion = obtener_descripcion(url)
 
@@ -132,7 +119,7 @@ def comprobar_url(n_clicks, url):
         ])
 
     else:
-        return "No se ha podido obtener la descripción del vídeo."
+        return "No se ha podido obtener la descripción. Puedes introducir el lugar manualmente."
 
 
 # Buscar las coordenadas de un lugar
