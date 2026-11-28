@@ -25,9 +25,8 @@ if descripcion:
             resultado = buscar_coordenadas(direccion)
 
             if resultado:
-                print("Lugar encontrado:", resultado["nombre"])
-                print("Latitud:", resultado["latitud"])
-                print("Longitud:", resultado["longitud"])
+                for lugar in resultado:
+                    print(lugar["nombre"], lugar["latitud"], lugar["longitud"])
             else:
                 print("No se ha encontrado el lugar.")
     else:

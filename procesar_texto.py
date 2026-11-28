@@ -1,18 +1,18 @@
+import re
+
 from probar_tiktok import obtener_descripcion
 
 def extraer_pista_ubicacion(descripcion):
+    """Conserva únicamente texto con una señal explícita de ubicación."""
+    for linea in (descripcion or "").splitlines():
+        coincidencia = re.search(
+            r"(?:📍|^\s*(?:ubicación|dirección|ciudad|lugar|dónde)\s*:)\s*([^#💶💰]+)",
+            linea, re.IGNORECASE
+        )
+        if coincidencia and (pista := coincidencia[1].strip(" ,.-")):
+            return pista[:200]
+    return None
 
-    # Comprobar si aparece el símbolo de ubicación
-    if "📍" not in descripcion:
-        return None
-
-    # Obtener el texto que aparece después del símbolo
-    texto = descripcion.split("📍", 1)[1]
-
-    # Eliminar la información que aparece después del precio
-    texto = texto.split("💶", 1)[0]
-
-    return texto.strip()
 
 if __name__ == "__main__":
 

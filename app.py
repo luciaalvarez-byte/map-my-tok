@@ -1,10 +1,11 @@
 
-from dash import Dash, html, dcc, Input, Output, State, ctx, no_update
+from dash import Dash, html, dcc, Input, Output, State, no_update
 import plotly.express as px
 import pandas as pd
+from requests import RequestException
 from probar_tiktok import normalizar_url, obtener_descripcion
 from procesar_texto import extraer_pista_ubicacion
-from buscar_coordenadas import buscar_coordenadas
+from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
 
 app = Dash(__name__)
 
@@ -72,7 +73,13 @@ app.layout = html.Div([
         style={"width": "350px"}
     ),
 
+    dcc.Input(id="ciudad", type="text", placeholder="Ciudad"),
     html.Button("Buscar ubicación", id="boton-buscar"),
+    html.P(html.A("Datos de ubicación © OpenStreetMap", href="https://www.openstreetmap.org/copyright")),
+    dcc.RadioItems(id="opciones-ubicacion"),
+    html.P("También puedes introducir las coordenadas manualmente."),
+    dcc.Input(id="latitud", type="number", placeholder="Latitud"),
+    dcc.Input(id="longitud", type="number", placeholder="Longitud"),
 
     html.Div(id="resultado-busqueda"),
     dcc.Store(id="ubicacion-encontrada"),
@@ -85,6 +92,7 @@ app.layout = html.Div([
 
 @app.callback(
     Output("mensaje-url", "children"),
+    Output("direccion-busqueda", "value"),
     Input("boton-anadir", "n_clicks"),
     State("url-tiktok", "value"),
     prevent_initial_call=True
@@ -92,11 +100,11 @@ app.layout = html.Div([
 
 def comprobar_url(n_clicks, url):
     if not url:
-        return "Introduce primero una URL de TikTok."
+        return "Introduce primero una URL de TikTok.", no_update
 
     url = normalizar_url(url)
     if not url:
-        return "El enlace debe apuntar a un vídeo de TikTok."
+        return "El enlace debe apuntar a un vídeo de TikTok.", no_update
 
     # Intentar obtener la descripción del vídeo
     descripcion = obtener_descripcion(url)
@@ -114,84 +122,60 @@ def comprobar_url(n_clicks, url):
             html.H4("Posible ubicación:"),
             html.P(
                 pista if pista
-                else "No se ha encontrado una pista de ubicación."
+                else "Introduce el nombre del lugar y su ciudad."
             )
-        ])
+        ]), pista if pista else no_update
 
     else:
-        return "No se ha podido obtener la descripción. Puedes introducir el lugar manualmente."
+        return "No se ha podido obtener la descripción. Puedes introducir el nombre del lugar y su ciudad.", no_update
 
 
-# Buscar las coordenadas de un lugar
 @app.callback(
     Output("resultado-busqueda", "children"),
     Output("ubicacion-encontrada", "data"),
+    Output("opciones-ubicacion", "options"),
+    Output("opciones-ubicacion", "value"),
     Input("boton-buscar", "n_clicks"),
     State("direccion-busqueda", "value"),
+    State("ciudad", "value"),
     prevent_initial_call=True
 )
-def buscar_ubicacion(n_clicks, direccion):
-
-    if not direccion or not direccion.strip():
-        return "Introduce el nombre o la dirección de un lugar.", None
-
+def buscar_ubicacion(n_clicks, direccion, ciudad):
+    if not (direccion or "").strip():
+        return "Introduce el nombre o dirección del lugar y su ciudad.", [], [], None
+    consulta = ", ".join(parte.strip() for parte in (direccion, ciudad) if parte and parte.strip())
     try:
-        resultado = buscar_coordenadas(direccion.strip())
-    except Exception:
-        return "No se ha podido consultar el servicio de ubicaciones.", None
-
-    if resultado:
-        return html.Div([
-            html.H4("Lugar encontrado:"),
-            html.P(resultado["nombre"]),
-            html.P(f"Latitud: {resultado['latitud']}"),
-            html.P(f"Longitud: {resultado['longitud']}")
-        ]), resultado
-
-    return "No se ha encontrado ningún lugar con esa dirección.", None
+        resultados = buscar_coordenadas(consulta)
+    except (RequestException, ValueError, KeyError, TypeError):
+        return "El servicio de ubicaciones no está disponible. Puedes introducir coordenadas.", [], [], None
+    opciones = [{"label": lugar["nombre"], "value": i} for i, lugar in enumerate(resultados)]
+    mensaje = "Selecciona una ubicación." if opciones else "Sin resultados. Introduce las coordenadas manualmente."
+    return mensaje, resultados, opciones, None
 
 
-
-# Confirmar la ubicación encontrada
 @app.callback(
     Output("mensaje-confirmacion", "children"),
     Output("lugares-confirmados", "data"),
     Input("boton-confirmar", "n_clicks"),
-    Input("boton-buscar", "n_clicks"),
     State("ubicacion-encontrada", "data"),
+    State("opciones-ubicacion", "value"),
+    State("latitud", "value"),
+    State("longitud", "value"),
+    State("direccion-busqueda", "value"),
     State("lugares-confirmados", "data"),
     prevent_initial_call=True
 )
-def confirmar_ubicacion(n_clicks_confirmar, n_clicks_buscar, ubicacion, confirmados):
+def confirmar_ubicacion(n_clicks, resultados, opcion, latitud, longitud, nombre, confirmados):
+    if latitud is not None or longitud is not None:
+        if not validar_coordenadas(latitud, longitud) or not (nombre or "").strip():
+            return "Comprueba el nombre y las coordenadas manuales.", no_update
+        ubicacion = {"nombre": nombre.strip(), "latitud": latitud, "longitud": longitud}
+    elif resultados and opcion is not None and 0 <= opcion < len(resultados):
+        ubicacion = resultados[opcion]
+    else:
+        return "Selecciona una ubicación o introduce sus coordenadas.", no_update
+    return "Ubicación confirmada.", [*(confirmados or []), {**ubicacion, "categoria": "Sin categoría"}]
 
-    # Borrar la confirmación al iniciar una nueva búsqueda
-    if ctx.triggered_id == "boton-buscar":
-        return "", no_update
-
-    if not ubicacion:
-        return "Primero debes buscar una ubicación.", no_update
-
-    # Recuperar los lugares confirmados anteriormente
-    confirmados = confirmados or []
-
-    # Preparar el nuevo lugar
-    nuevo_lugar = {
-        "nombre": ubicacion["nombre"],
-        "latitud": ubicacion["latitud"],
-        "longitud": ubicacion["longitud"],
-        "categoria": "Sin categoría"
-    }
-
-    # Evitar añadir dos veces el mismo lugar
-    for lugar in confirmados:
-        if (lugar["latitud"] == nuevo_lugar["latitud"]
-                and lugar["longitud"] == nuevo_lugar["longitud"]):
-            return "Este lugar ya está confirmado.", no_update
-
-    # Añadir el lugar a nuestra lista
-    confirmados.append(nuevo_lugar)
-
-    return "¡Ubicación confirmada y añadida a la lista!", confirmados
 
 # Actualizar el mapa con los lugares confirmados
 @app.callback(
