@@ -221,5 +221,9 @@ __marimo__/
 
 
 # Base de datos local
-mapmytok.db
-/mapmytok.db-*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

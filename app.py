@@ -16,6 +16,8 @@ from probar_tiktok import extraer_metadatos, normalizar_url
 from procesar_texto import extraer_pista_ubicacion
 
 app = Dash(__name__)
+server = app.server
+crear_base_datos()
 MADRID = {"lat": 40.4168, "lon": -3.7038}
 COLORES = dict(zip(CATEGORIAS, px.colors.qualitative.Plotly))
 
@@ -217,7 +219,6 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, edi
     if accion in {"boton-editar", "boton-nuevo"}:
         return "", no_update
     try:
-        crear_base_datos()
         if accion == "boton-eliminar":
             if seleccionado is None:
                 return "Selecciona un lugar guardado para eliminarlo.", no_update
@@ -255,7 +256,6 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, edi
 )
 def actualizar_mapa(actualizacion, seleccionado):
     try:
-        crear_base_datos()
         lugares = consultar_lugares()
     except sqlite3.Error:
         return no_update, no_update, no_update, "No se pudo abrir la base de datos."

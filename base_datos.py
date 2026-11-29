@@ -1,12 +1,14 @@
+import os
+import re
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
-import re
 
 from buscar_coordenadas import validar_coordenadas
 from probar_tiktok import normalizar_url
 
-RUTA_BD = Path(__file__).resolve().parent / "mapmytok.db"
+RUTA_BD = Path(os.environ.get("MAPMYTOK_DB_PATH") or
+               Path(__file__).resolve().parent / "mapmytok.db").expanduser()
 CATEGORIAS = ("Restaurantes", "Cafeterías", "Naturaleza", "Cultura", "Ocio", "Tiendas")
 ESTADOS = ("Pendiente", "Visitado")
 CAMPOS = ("nombre", "latitud", "longitud", "url_tiktok", "categoria",
@@ -25,6 +27,7 @@ def conectar():
 
 
 def crear_base_datos():
+    RUTA_BD.parent.mkdir(parents=True, exist_ok=True)
     with conectar() as conexion:
         conexion.execute("""
         CREATE TABLE IF NOT EXISTS lugares (
