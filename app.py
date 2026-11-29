@@ -43,9 +43,30 @@ def crear_mapa(lugares):
     )
 
 
+def opciones_valoracion():
+    return [{"label": f"{n} {'estrella' if n == 1 else 'estrellas'}", "value": n}
+            for n in range(1, 6)]
+
+
+def filtrar_lugares(lugares, categoria, coleccion, estado, valoracion):
+    filtros = {"categoria": categoria, "coleccion": coleccion,
+               "estado": estado, "valoracion": valoracion}
+    return [lugar for lugar in lugares
+            if all(valor is None or lugar[campo] == valor for campo, valor in filtros.items())]
+
+
 app.layout = html.Div([
     html.H1("MapMyTok"),
     html.P("Organiza tus lugares guardados de TikTok en un mapa interactivo."),
+    html.Section([
+        html.H2("Filtros del mapa"),
+        dcc.Dropdown(CATEGORIAS, id="filtro-categoria", placeholder="Todas las categorías"),
+        dcc.Dropdown(id="filtro-coleccion", placeholder="Todas las colecciones"),
+        dcc.Dropdown(ESTADOS, id="filtro-estado", placeholder="Todos los estados"),
+        dcc.Dropdown(opciones_valoracion(), id="filtro-valoracion", placeholder="Todas las valoraciones"),
+        html.Button("Mostrar todos los lugares", id="boton-mostrar-todos"),
+        html.Button("Limpiar filtros", id="boton-limpiar-filtros"),
+    ]),
     dcc.Graph(id="mapa-lugares", figure=crear_mapa([]), clear_on_unhover=True),
     html.Div(id="detalle-lugar"),
     html.Div(id="mensaje-lista", role="status"),
@@ -247,30 +268,60 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, edi
 
 
 @app.callback(
+    Output("filtro-categoria", "value"),
+    Output("filtro-coleccion", "value"),
+    Output("filtro-estado", "value"),
+    Output("filtro-valoracion", "value"),
+    Input("boton-mostrar-todos", "n_clicks"),
+    Input("boton-limpiar-filtros", "n_clicks"),
+    prevent_initial_call=True,
+)
+def limpiar_filtros(n_mostrar, n_limpiar):
+    return None, None, None, None
+
+
+@app.callback(
     Output("mapa-lugares", "figure"),
     Output("selector-lugar", "options"),
     Output("selector-lugar", "value"),
+    Output("filtro-coleccion", "options"),
     Output("mensaje-lista", "children"),
     Input("actualizacion", "data"),
+    Input("filtro-categoria", "value"),
+    Input("filtro-coleccion", "value"),
+    Input("filtro-estado", "value"),
+    Input("filtro-valoracion", "value"),
     State("selector-lugar", "value"),
 )
-def actualizar_mapa(actualizacion, seleccionado):
+def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, seleccionado):
     try:
         lugares = consultar_lugares()
     except sqlite3.Error:
-        return no_update, no_update, no_update, "No se pudo abrir la base de datos."
+        return no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
     opciones = [{"label": lugar["nombre"], "value": lugar["id"]} for lugar in lugares]
+    colecciones = sorted({lugar["coleccion"] for lugar in lugares if lugar["coleccion"]}, key=str.casefold)
     seleccion = seleccionado if any(item["value"] == seleccionado for item in opciones) else None
-    return crear_mapa(lugares), opciones, seleccion, "" if lugares else "Todavía no hay lugares guardados."
+    visibles = filtrar_lugares(lugares, categoria, coleccion, estado, valoracion)
+    if not lugares:
+        mensaje = "Todavía no hay lugares guardados."
+    elif not visibles:
+        mensaje = "Ningún lugar coincide con los filtros."
+    else:
+        mensaje = "1 lugar en el mapa" if len(visibles) == 1 else f"{len(visibles)} lugares en el mapa"
+    return crear_mapa(visibles), opciones, seleccion, colecciones, mensaje
 
 
 @app.callback(
     Output("detalle-lugar", "children"),
     Input("mapa-lugares", "clickData"),
     Input("actualizacion", "data"),
+    Input("filtro-categoria", "value"),
+    Input("filtro-coleccion", "value"),
+    Input("filtro-estado", "value"),
+    Input("filtro-valoracion", "value"),
     prevent_initial_call=True,
 )
-def mostrar_detalle(click, actualizacion):
+def mostrar_detalle(click, actualizacion, categoria, coleccion, estado, valoracion):
     if not click or ctx.triggered_id != "mapa-lugares":
         return ""
     puntos = click.get("points") or []
