@@ -36,8 +36,10 @@ python app.py
 Abre http://127.0.0.1:8050. Pega un enlace de vídeo y pulsa **Leer descripción**.
 Revisa la pista, indica el nombre y la ciudad, y busca la ubicación. Selecciona
 un resultado o introduce las coordenadas a mano. Elige una categoría y pulsa
-**Confirmar ubicación y guardar**. Pulsa un marcador para ver los enlaces. Usa
-la lista de lugares para cargar una ficha para editarla o para borrarla.
+**Confirmar ubicación y guardar**. Puedes asignar una colección existente o
+escribir un nombre nuevo para crearla al guardar. Usa los filtros del mapa
+para combinar categoría, colección, estado y valoración. Selecciona un
+marcador o una ficha para ver sus enlaces, editarla o borrarla.
 
 La base local se crea en `mapmytok.db`. Si la descripción no está disponible,
 puedes completar el formulario a mano. Cuando yt-dlp puede resolver un enlace

@@ -8,18 +8,19 @@ import plotly.graph_objects as go
 from requests import RequestException
 
 from base_datos import (
-    CATEGORIAS, ESTADOS, consultar_colecciones, consultar_lugares, crear_base_datos,
+    consultar_colecciones, consultar_lugares, crear_base_datos,
     eliminar_lugar, guardar_lugar,
 )
 from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
+from interfaz import COLORES, crear_interfaz, ficha
 from probar_tiktok import extraer_metadatos, normalizar_url
 from procesar_texto import extraer_pista_ubicacion
 
-app = Dash(__name__)
+app = Dash(__name__, title="MapMyTok", update_title="Actualizando…")
+app.index_string = app.index_string.replace("<html>", '<html lang="es">', 1)
 server = app.server
 crear_base_datos()
 MADRID = {"lat": 40.4168, "lon": -3.7038}
-COLORES = dict(zip(CATEGORIAS, px.colors.qualitative.Plotly))
 
 
 def crear_mapa(lugares):
@@ -29,7 +30,8 @@ def crear_mapa(lugares):
             lat=[MADRID["lat"]], lon=[MADRID["lon"]], mode="markers",
             marker={"opacity": 0}, hoverinfo="skip", showlegend=False,
         ))
-        return figura.update_layout(map_center=MADRID, map_zoom=12, map_style="carto-positron")
+        figura.update_layout(map_center=MADRID, map_zoom=12, map_style="carto-positron")
+        return ajustar_mapa(figura)
 
     datos = pd.DataFrame(lugares, columns=["id", "nombre", "latitud", "longitud", "categoria"])
     datos["categoria"] = datos["categoria"].fillna("Sin categoría")
@@ -37,15 +39,19 @@ def crear_mapa(lugares):
     if datos["latitud"].nunique() == datos["longitud"].nunique() == 1:
         vista = {"center": {"lat": datos.iloc[0]["latitud"], "lon": datos.iloc[0]["longitud"]},
                  "zoom": 12}
-    return px.scatter_map(
+    figura = px.scatter_map(
         datos, lat="latitud", lon="longitud", hover_name="nombre", color="categoria",
         color_discrete_map=COLORES, custom_data=["id"], map_style="carto-positron", **vista
     )
+    figura.update_traces(marker={"size": 13}, hovertemplate="<b>%{hovertext}</b><extra></extra>")
+    return ajustar_mapa(figura)
 
 
-def opciones_valoracion():
-    return [{"label": f"{n} {'estrella' if n == 1 else 'estrellas'}", "value": n}
-            for n in range(1, 6)]
+def ajustar_mapa(figura):
+    return figura.update_layout(
+        margin={"l": 0, "r": 0, "t": 0, "b": 0}, showlegend=False,
+        paper_bgcolor="#e8eee9", font={"family": "system-ui, sans-serif"},
+    )
 
 
 def filtrar_lugares(lugares, categoria, coleccion, estado, valoracion):
@@ -55,73 +61,7 @@ def filtrar_lugares(lugares, categoria, coleccion, estado, valoracion):
             if all(valor is None or lugar[campo] == valor for campo, valor in filtros.items())]
 
 
-app.layout = html.Div([
-    html.H1("MapMyTok"),
-    html.P("Organiza tus lugares guardados de TikTok en un mapa interactivo."),
-    html.Section([
-        html.H2("Filtros del mapa"),
-        dcc.Dropdown(CATEGORIAS, id="filtro-categoria", placeholder="Todas las categorías"),
-        dcc.Dropdown(id="filtro-coleccion", placeholder="Todas las colecciones"),
-        dcc.Dropdown(ESTADOS, id="filtro-estado", placeholder="Todos los estados"),
-        dcc.Dropdown(opciones_valoracion(), id="filtro-valoracion", placeholder="Todas las valoraciones"),
-        html.Button("Mostrar todos los lugares", id="boton-mostrar-todos"),
-        html.Button("Limpiar filtros", id="boton-limpiar-filtros"),
-    ]),
-    dcc.Graph(id="mapa-lugares", figure=crear_mapa([]), clear_on_unhover=True),
-    html.Div(id="detalle-lugar"),
-    html.Div(id="mensaje-lista", role="status"),
-    html.H3("Lugares guardados"),
-    dcc.Dropdown(id="selector-lugar", placeholder="Selecciona un lugar para gestionar"),
-    html.Button("Cargar para editar", id="boton-editar"),
-    html.Button("Nuevo lugar", id="boton-nuevo"),
-    dcc.ConfirmDialogProvider(
-        html.Button("Eliminar"), id="boton-eliminar",
-        message="¿Quieres eliminar el lugar seleccionado en la lista?",
-    ),
-    dcc.Store(id="actualizacion", data=0),
-    dcc.Store(id="lugar-editado"),
-    dcc.Store(id="video-extraido"),
-    html.H3(id="titulo-formulario", children="Añadir un lugar"),
-    html.Label("URL del vídeo", htmlFor="url-tiktok"),
-    dcc.Input(id="url-tiktok", type="url", placeholder="https://www.tiktok.com/…",
-              style={"width": "350px"}),
-    html.Button("Leer descripción", id="boton-anadir"),
-    html.Div(id="mensaje-url", role="status"),
-    html.H4("Ubicación"),
-    html.Label("Nombre del lugar o dirección", htmlFor="direccion-busqueda"),
-    dcc.Input(id="direccion-busqueda", type="text", placeholder="Ej. Hotel Claridge"),
-    html.Label("Ciudad", htmlFor="ciudad"),
-    dcc.Input(id="ciudad", type="text", placeholder="Ej. Madrid"),
-    html.Button("Buscar ubicación", id="boton-buscar"),
-    html.P(html.A("Datos de ubicación © OpenStreetMap", href="https://www.openstreetmap.org/copyright")),
-    html.Div(id="resultado-busqueda", role="status"),
-    dcc.RadioItems(id="opciones-ubicacion"),
-    dcc.Store(id="ubicacion-encontrada"),
-    html.P("Para usar latitud y longitud, deja la búsqueda sin seleccionar o elige «Usar coordenadas manuales»."),
-    html.Label("Latitud", htmlFor="latitud"),
-    dcc.Input(id="latitud", type="number", min=-90, max=90, step="any"),
-    html.Label("Longitud", htmlFor="longitud"),
-    dcc.Input(id="longitud", type="number", min=-180, max=180, step="any"),
-    html.H4("Datos del lugar"),
-    html.Label("Categoría"),
-    dcc.Dropdown(CATEGORIAS, id="categoria", placeholder="Elige una categoría"),
-    html.Label("Colección"),
-    dcc.Dropdown(id="coleccion", placeholder="Sin colección"),
-    html.Label("Nueva colección", htmlFor="nueva-coleccion"),
-    dcc.Input(id="nueva-coleccion", type="text", placeholder="Ej. Viaje a Londres"),
-    html.Small("Si escribes un nombre nuevo, se usará al guardar este lugar."),
-    html.Label("Estado"),
-    dcc.Dropdown(ESTADOS, "Pendiente", id="estado", clearable=False),
-    html.Label("Valoración"),
-    dcc.Dropdown(
-        opciones_valoracion(),
-        id="valoracion", placeholder="Opcional",
-    ),
-    html.Label("Comentarios", htmlFor="comentarios"),
-    dcc.Textarea(id="comentarios"),
-    html.Div(html.Button("Confirmar ubicación y guardar", id="boton-confirmar")),
-    html.Div(id="mensaje-confirmacion", role="status"),
-])
+app.layout = crear_interfaz(crear_mapa([]))
 
 
 @app.callback(
@@ -143,11 +83,12 @@ app.layout = html.Div([
     Input("boton-anadir", "n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
+    Input("abrir-editor", "n_clicks"),
     State("url-tiktok", "value"),
     State("selector-lugar", "value"),
     prevent_initial_call=True,
 )
-def preparar_formulario(n_extraer, n_editar, n_nuevo, url, seleccionado):
+def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, url, seleccionado):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
@@ -191,11 +132,12 @@ def consulta_ubicacion(nombre, ciudad):
     Input("boton-buscar", "n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
+    Input("abrir-editor", "n_clicks"),
     Input("direccion-busqueda", "value"),
     Input("ciudad", "value"),
     prevent_initial_call=True,
 )
-def buscar_ubicacion(n_buscar, n_editar, n_nuevo, nombre, ciudad):
+def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nombre, ciudad):
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
     if not (nombre or "").strip():
@@ -220,6 +162,7 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, nombre, ciudad):
     Input("boton-eliminar", "submit_n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
+    Input("abrir-editor", "n_clicks"),
     State("actualizacion", "data"),
     State("lugar-editado", "data"),
     State("selector-lugar", "value"),
@@ -239,11 +182,11 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, nombre, ciudad):
     State("comentarios", "value"),
     prevent_initial_call=True,
 )
-def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, editado, seleccionado,
+def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualizacion, editado, seleccionado,
                     url, video, nombre, ciudad, busqueda, opcion, latitud, longitud,
                     categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
     accion = ctx.triggered_id
-    if accion in {"boton-editar", "boton-nuevo"}:
+    if accion in {"boton-editar", "boton-nuevo", "abrir-editor"}:
         return "", no_update
     try:
         if accion == "boton-eliminar":
@@ -307,9 +250,9 @@ def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, sel
         lugares = consultar_lugares()
     except sqlite3.Error:
         return no_update, no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
-    opciones = [{"label": lugar["nombre"], "value": lugar["id"]} for lugar in lugares]
-    seleccion = seleccionado if any(item["value"] == seleccionado for item in opciones) else None
     visibles = filtrar_lugares(lugares, categoria, coleccion, estado, valoracion)
+    opciones = [{"label": ficha(lugar), "value": lugar["id"]} for lugar in visibles]
+    seleccion = seleccionado if any(item["value"] == seleccionado for item in opciones) else None
     if not lugares:
         mensaje = "Todavía no hay lugares guardados."
     elif not visibles:
@@ -320,42 +263,46 @@ def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, sel
 
 
 @app.callback(
-    Output("detalle-lugar", "children"),
+    Output("selector-lugar", "value", allow_duplicate=True),
     Input("mapa-lugares", "clickData"),
-    Input("actualizacion", "data"),
-    Input("filtro-categoria", "value"),
-    Input("filtro-coleccion", "value"),
-    Input("filtro-estado", "value"),
-    Input("filtro-valoracion", "value"),
     prevent_initial_call=True,
 )
-def mostrar_detalle(click, actualizacion, categoria, coleccion, estado, valoracion):
-    if not click or ctx.triggered_id != "mapa-lugares":
-        return ""
-    puntos = click.get("points") or []
+def seleccionar_marcador(click):
+    puntos = (click or {}).get("points") or []
     if not puntos or not puntos[0].get("customdata"):
-        return ""
-    id_lugar = puntos[0]["customdata"][0]
+        return no_update
+    return puntos[0]["customdata"][0]
+
+
+@app.callback(
+    Output("detalle-lugar", "children"),
+    Output("boton-editar", "disabled"),
+    Output("control-eliminar", "disabled"),
+    Input("selector-lugar", "value"),
+    Input("actualizacion", "data"),
+)
+def mostrar_detalle(id_lugar, actualizacion):
+    if id_lugar is None:
+        return "", True, True
     try:
         lugar = next((lugar for lugar in consultar_lugares() if lugar["id"] == id_lugar), None)
     except sqlite3.Error:
-        return "No se pudo consultar el lugar."
+        return "No se pudo consultar el lugar.", True, True
     if not lugar:
-        return "El lugar ya no está disponible."
+        return "", True, True
     destino = urlencode({"api": 1, "query": f"{lugar['latitud']},{lugar['longitud']}"})
     url = normalizar_url(lugar["url_tiktok"])
     return html.Div([
         html.H3(lugar["nombre"]),
-        html.P(" · ".join(filter(None, (lugar["categoria"], lugar["coleccion"])))),
-        html.P([html.Strong("Estado: "), lugar["estado"] or "Pendiente"]),
-        html.P([html.Strong("Valoración: "),
-                f"{'★' * lugar['valoracion']} {lugar['valoracion']}/5" if lugar["valoracion"] else "Sin valoración"]),
         html.P(lugar["comentarios"]) if lugar["comentarios"] else None,
-        html.A("Ver TikTok", href=url, target="_blank", rel="noopener noreferrer") if url else None,
-        " · " if url else None,
-        html.A("Abrir en Google Maps", href=f"https://www.google.com/maps/search/?{destino}",
-               target="_blank", rel="noopener noreferrer"),
-    ])
+        html.Div([
+            html.A("Ver en TikTok ↗", href=url, target="_blank", rel="noopener noreferrer") if url else None,
+            html.A("Google Maps ↗", href=f"https://www.google.com/maps/search/?{destino}",
+                   target="_blank", rel="noopener noreferrer"),
+        ], className="acciones enlaces"),
+        html.A("Ir al formulario", href="#editor", className="atribucion"),
+    ]), False, False
+
 
 
 if __name__ == "__main__":
