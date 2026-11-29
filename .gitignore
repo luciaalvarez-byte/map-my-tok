@@ -227,3 +227,6 @@ __marimo__/
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+
+# Artefactos generados por el entrenamiento del clasificador
+/artefactos_ml/
