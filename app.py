@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 from requests import RequestException
 
 from base_datos import (
-    CATEGORIAS, ESTADOS, consultar_lugares, crear_base_datos,
+    CATEGORIAS, ESTADOS, consultar_colecciones, consultar_lugares, crear_base_datos,
     eliminar_lugar, guardar_lugar,
 )
 from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
@@ -105,13 +105,16 @@ app.layout = html.Div([
     html.H4("Datos del lugar"),
     html.Label("Categoría"),
     dcc.Dropdown(CATEGORIAS, id="categoria", placeholder="Elige una categoría"),
-    html.Label("Colección", htmlFor="coleccion"),
-    dcc.Input(id="coleccion", type="text"),
+    html.Label("Colección"),
+    dcc.Dropdown(id="coleccion", placeholder="Sin colección"),
+    html.Label("Nueva colección", htmlFor="nueva-coleccion"),
+    dcc.Input(id="nueva-coleccion", type="text", placeholder="Ej. Viaje a Londres"),
+    html.Small("Si escribes un nombre nuevo, se usará al guardar este lugar."),
     html.Label("Estado"),
     dcc.Dropdown(ESTADOS, "Pendiente", id="estado", clearable=False),
     html.Label("Valoración"),
     dcc.Dropdown(
-        [{"label": "★" * n, "value": n} for n in range(1, 6)],
+        opciones_valoracion(),
         id="valoracion", placeholder="Opcional",
     ),
     html.Label("Comentarios", htmlFor="comentarios"),
@@ -136,6 +139,7 @@ app.layout = html.Div([
     Output("estado", "value"),
     Output("valoracion", "value"),
     Output("comentarios", "value"),
+    Output("nueva-coleccion", "value"),
     Input("boton-anadir", "n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
@@ -147,7 +151,7 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, url, seleccionado):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
-            return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 12)
+            return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 13)
         descripcion, canonica = extraer_metadatos(url)
         pista = extraer_pista_ubicacion(descripcion)
         if descripcion:
@@ -156,22 +160,23 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, url, seleccionado):
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
         return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
-                no_update, pista or no_update, *([no_update] * 8))
+                no_update, pista or no_update, *([no_update] * 9))
 
     if ctx.triggered_id == "boton-editar":
         try:
             lugar = next((lugar for lugar in consultar_lugares() if lugar["id"] == seleccionado), None)
         except sqlite3.Error:
-            return "No se pudo leer la base de datos.", *([no_update] * 13)
+            return "No se pudo leer la base de datos.", *([no_update] * 14)
         if lugar is None:
-            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 13)
+            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 14)
         return (
             "", None, f"Editar {lugar['nombre']}", lugar["id"], lugar["url_tiktok"],
             lugar["nombre"], None, lugar["latitud"], lugar["longitud"], lugar["categoria"],
-            lugar["coleccion"], lugar["estado"] or "Pendiente", lugar["valoracion"], lugar["comentarios"],
+            lugar["coleccion"] or None, lugar["estado"] or "Pendiente",
+            lugar["valoracion"], lugar["comentarios"], None,
         )
 
-    return "", None, "Añadir un lugar", None, None, None, None, None, None, None, None, "Pendiente", None, None
+    return "", None, "Añadir un lugar", None, None, None, None, None, None, None, None, "Pendiente", None, None, None
 
 
 def consulta_ubicacion(nombre, ciudad):
@@ -228,6 +233,7 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, nombre, ciudad):
     State("longitud", "value"),
     State("categoria", "value"),
     State("coleccion", "value"),
+    State("nueva-coleccion", "value"),
     State("estado", "value"),
     State("valoracion", "value"),
     State("comentarios", "value"),
@@ -235,7 +241,7 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, nombre, ciudad):
 )
 def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, editado, seleccionado,
                     url, video, nombre, ciudad, busqueda, opcion, latitud, longitud,
-                    categoria, coleccion, estado, valoracion, comentarios):
+                    categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
     accion = ctx.triggered_id
     if accion in {"boton-editar", "boton-nuevo"}:
         return "", no_update
@@ -258,6 +264,7 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, actualizacion, edi
         url = normalizar_url(url)
         if video and url == video["original"]:
             url = video["canonica"]
+        coleccion = (nueva_coleccion or "").strip() or coleccion
         guardar_lugar(nombre, latitud, longitud, url, categoria, coleccion, estado,
                       valoracion, comentarios, id_lugar=editado)
         return "Lugar actualizado." if editado else "Lugar guardado.", actualizacion + 1
@@ -285,6 +292,7 @@ def limpiar_filtros(n_mostrar, n_limpiar):
     Output("selector-lugar", "options"),
     Output("selector-lugar", "value"),
     Output("filtro-coleccion", "options"),
+    Output("coleccion", "options"),
     Output("mensaje-lista", "children"),
     Input("actualizacion", "data"),
     Input("filtro-categoria", "value"),
@@ -295,11 +303,11 @@ def limpiar_filtros(n_mostrar, n_limpiar):
 )
 def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, seleccionado):
     try:
+        colecciones = consultar_colecciones()
         lugares = consultar_lugares()
     except sqlite3.Error:
-        return no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
+        return no_update, no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
     opciones = [{"label": lugar["nombre"], "value": lugar["id"]} for lugar in lugares]
-    colecciones = sorted({lugar["coleccion"] for lugar in lugares if lugar["coleccion"]}, key=str.casefold)
     seleccion = seleccionado if any(item["value"] == seleccionado for item in opciones) else None
     visibles = filtrar_lugares(lugares, categoria, coleccion, estado, valoracion)
     if not lugares:
@@ -308,7 +316,7 @@ def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, sel
         mensaje = "Ningún lugar coincide con los filtros."
     else:
         mensaje = "1 lugar en el mapa" if len(visibles) == 1 else f"{len(visibles)} lugares en el mapa"
-    return crear_mapa(visibles), opciones, seleccion, colecciones, mensaje
+    return crear_mapa(visibles), opciones, seleccion, colecciones, colecciones, mensaje
 
 
 @app.callback(
@@ -338,8 +346,10 @@ def mostrar_detalle(click, actualizacion, categoria, coleccion, estado, valoraci
     url = normalizar_url(lugar["url_tiktok"])
     return html.Div([
         html.H3(lugar["nombre"]),
-        html.P(" · ".join(filter(None, (lugar["categoria"], lugar["coleccion"], lugar["estado"])))),
-        html.P("★" * lugar["valoracion"]) if lugar["valoracion"] else None,
+        html.P(" · ".join(filter(None, (lugar["categoria"], lugar["coleccion"])))),
+        html.P([html.Strong("Estado: "), lugar["estado"] or "Pendiente"]),
+        html.P([html.Strong("Valoración: "),
+                f"{'★' * lugar['valoracion']} {lugar['valoracion']}/5" if lugar["valoracion"] else "Sin valoración"]),
         html.P(lugar["comentarios"]) if lugar["comentarios"] else None,
         html.A("Ver TikTok", href=url, target="_blank", rel="noopener noreferrer") if url else None,
         " · " if url else None,

@@ -3,6 +3,7 @@ import re
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
+from unicodedata import normalize
 
 from buscar_coordenadas import validar_coordenadas
 from probar_tiktok import normalizar_url
@@ -43,11 +44,44 @@ def crear_base_datos():
             comentarios TEXT
         )
         """)
+        conexion.execute("""
+        CREATE TABLE IF NOT EXISTS colecciones (
+            clave TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL
+        )
+        """)
+        anteriores = conexion.execute("SELECT DISTINCT coleccion FROM lugares ORDER BY coleccion")
+        for fila in anteriores:
+            registrar_coleccion(conexion, fila["coleccion"])
+
+
+def clave_coleccion(nombre):
+    return normalize("NFKC", " ".join((nombre or "").split())).casefold()
+
+
+def registrar_coleccion(conexion, nombre):
+    nombre = " ".join((nombre or "").split())
+    if not nombre:
+        return ""
+    clave = clave_coleccion(nombre)
+    conexion.execute("INSERT OR IGNORE INTO colecciones VALUES (?, ?)", (clave, nombre))
+    return conexion.execute("SELECT nombre FROM colecciones WHERE clave = ?", (clave,)).fetchone()["nombre"]
+
+
+def consultar_colecciones():
+    with conectar() as conexion:
+        return sorted((fila["nombre"] for fila in conexion.execute("SELECT nombre FROM colecciones")),
+                      key=str.casefold)
 
 
 def consultar_lugares():
     with conectar() as conexion:
-        return [dict(fila) for fila in conexion.execute("SELECT * FROM lugares ORDER BY id DESC")]
+        nombres = {fila["clave"]: fila["nombre"] for fila in conexion.execute("SELECT * FROM colecciones")}
+        lugares = [dict(fila) for fila in conexion.execute("SELECT * FROM lugares ORDER BY id DESC")]
+        for lugar in lugares:
+            original = lugar["coleccion"]
+            lugar["coleccion"] = nombres.get(clave_coleccion(original), original)
+        return lugares
 
 
 def clave_video(url):
@@ -69,8 +103,6 @@ def guardar_lugar(nombre, latitud, longitud, url_tiktok, categoria,
     if valoracion is not None and valoracion not in range(1, 6):
         raise ValueError("La valoración debe estar entre 1 y 5.")
 
-    datos = (nombre, latitud, longitud, url, categoria, (coleccion or "").strip(),
-             estado, valoracion, (comentarios or "").strip())
     with conectar() as conexion:
         # Serializa la comprobación y escritura, incluso con dos instancias locales.
         conexion.execute("BEGIN IMMEDIATE")
@@ -78,6 +110,9 @@ def guardar_lugar(nombre, latitud, longitud, url_tiktok, categoria,
         for fila in conexion.execute("SELECT id, url_tiktok FROM lugares"):
             if fila["id"] != id_lugar and clave_video(fila["url_tiktok"]) == clave:
                 raise VideoDuplicado("Ya hay un lugar guardado con ese vídeo.")
+        coleccion = registrar_coleccion(conexion, coleccion)
+        datos = (nombre, latitud, longitud, url, categoria, coleccion,
+                 estado, valoracion, (comentarios or "").strip())
         if id_lugar is None:
             columnas = ", ".join(CAMPOS)
             parametros = ", ".join("?" for _ in CAMPOS)
