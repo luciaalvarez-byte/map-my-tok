@@ -13,6 +13,7 @@ from base_datos import (
 )
 from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
 from interfaz import COLORES, crear_interfaz, ficha
+from modelo_lugares import sugerir_categoria
 from probar_tiktok import extraer_metadatos, normalizar_url
 from procesar_texto import extraer_pista_ubicacion
 
@@ -86,22 +87,31 @@ app.layout = crear_interfaz(crear_mapa([]))
     Input("abrir-editor", "n_clicks"),
     State("url-tiktok", "value"),
     State("selector-lugar", "value"),
+    State("direccion-busqueda", "value"),
+    State("categoria", "value"),
     prevent_initial_call=True,
 )
-def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, url, seleccionado):
+def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, url, seleccionado, nombre, categoria):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
             return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 13)
         descripcion, canonica = extraer_metadatos(url)
         pista = extraer_pista_ubicacion(descripcion)
+        sugerencia = sugerir_categoria(descripcion, nombre) if not categoria else None
         if descripcion:
             aviso = f"Posible ubicación: {pista}" if pista else "Introduce el nombre del lugar y su ciudad."
-            mensaje = html.Div([html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)])
+            mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
+            if sugerencia:
+                mensajes.append(html.P(f"Categoría sugerida: {sugerencia}. Puedes cambiarla antes de guardar."))
+            elif not categoria:
+                mensajes.append(html.P("Elige la categoría manualmente."))
+            mensaje = html.Div(mensajes)
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
         return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
-                no_update, pista or no_update, *([no_update] * 9))
+                no_update, pista or no_update, no_update, no_update, no_update,
+                sugerencia or no_update, *([no_update] * 5))
 
     if ctx.triggered_id == "boton-editar":
         try:

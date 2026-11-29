@@ -3,7 +3,7 @@ services:
     name: mapmytok
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.txt && python entrenar_modelo.py
     startCommand: gunicorn --bind "0.0.0.0:$PORT" --workers 1 --threads 2 --timeout 60 --no-control-socket app:server
     healthCheckPath: /_dash-layout
     envVars:
