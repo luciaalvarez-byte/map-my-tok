@@ -30,6 +30,7 @@ Abre una terminal integrada y ejecuta:
 ```sh
 conda activate map-my-tok
 python -m pip install -r requirements.txt
+python entrenar_modelo.py
 python app.py
 ```
 
@@ -71,7 +72,8 @@ Puedes indicar otra URL de búsqueda compatible mediante `NOMINATIM_URL`.
    servicio gratuito vuelve a arrancar.
 
 Render selecciona Python 3.11 mediante `.python-version` e instala las
-dependencias con `pip install -r requirements.txt`. Inicia Gunicorn con un
+dependencias y entrena una vez por compilación con
+`pip install -r requirements.txt && python entrenar_modelo.py`. Inicia Gunicorn con un
 worker con dos hilos y sin el modo debug de Dash. Así puede responder a otra
 petición mientras una consulta externa está en curso:
 
@@ -112,4 +114,45 @@ opción es utilizar PostgreSQL gestionado y adaptar la capa de almacenamiento.
 Se utilizó OpenAI Codex como asistente para revisar el código, implementar
 funcionalidades, preparar el despliegue y redactar documentación. También se
 usó para diseñar y ejecutar comprobaciones locales. MapMyTok no llama a un
-modelo de IA durante su ejecución.
+servicio externo de IA durante su ejecución. Usa un clasificador local de
+scikit-learn entrenado con ejemplos sintéticos generados para el proyecto.
+
+
+## Clasificación automática
+
+El CSV `datos/lugares_etiquetados.csv` contiene 150 ejemplos escritos en español,
+25 por categoría. Todos están marcados como `Sintético` en la columna `origen`.
+Los nombres incluidos son ejemplos inventados y la columna `nombre` es opcional.
+
+El pipeline usa TF-IDF de palabras y pares de palabras y regresión logística
+multiclase. TF-IDF pondera las expresiones según su frecuencia y la regresión
+logística aprende cómo distinguir las seis categorías. Se usa la misma
+preparación del texto al entrenar y al predecir, combinando la descripción con
+el nombre del lugar si está disponible.
+
+`python entrenar_modelo.py` usa una partición estratificada con semilla 42
+(120 ejemplos de entrenamiento y 30 de prueba, cinco de cada categoría).
+Imprime las métricas y genera `artefactos_ml/evaluacion.json` y
+`artefactos_ml/clasificador.pkl`. Después de medir, vuelve a entrenar el
+clasificador de la aplicación con los 150 ejemplos. Reinicia Dash después
+de regenerar los archivos. El proceso de Dash carga el clasificador entrenado
+cuando se necesita y reutiliza esa instancia para las predicciones.
+
+La evaluación inicial obtuvo 19 de 30 aciertos (63,3 % de exactitud, 67,8 %
+de precisión macro, 63,3 % de recall macro y 63,6 % de F1 macro). La sección
+**Cómo funciona la clasificación automática** muestra la distribución, las
+métricas por categoría y la matriz de confusión del informe generado.
+Las métricas macro promedian el resultado de las seis categorías con el mismo
+peso. Las predicciones de la evaluación siempre eligen una categoría. En el
+formulario hay una opción de abstención para textos breves, con poco
+vocabulario conocido o con puntuación máxima inferior a 0,28. Ese umbral es
+práctico y la puntuación no se interpreta como probabilidad de acierto en vídeos
+reales. Con cinco ejemplos sintéticos de prueba por clase, la evaluación es
+exploratoria y no permite estimar de forma fiable el rendimiento en producción.
+
+Para probarlo, inicia la aplicación tras entrenar y pega la URL de un vídeo
+público en español cuya descripción mencione detalles del lugar o la actividad.
+Puedes escribir su nombre antes de pulsar **Leer descripción**. Si hay una
+sugerencia, se selecciona en **Categoría** y puedes cambiarla. Una categoría
+ya seleccionada se conserva. Si no hay sugerencia, selecciona la categoría
+manualmente y continúa con el guardado.

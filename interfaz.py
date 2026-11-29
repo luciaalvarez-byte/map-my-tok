@@ -1,6 +1,7 @@
 from dash import dcc, html
 
 from base_datos import CATEGORIAS, ESTADOS
+from panel_modelo import panel_modelo
 
 COLORES = dict(zip(CATEGORIAS, ("#b54738", "#946126", "#2a7753", "#7354aa", "#21678e", "#a23c73")))
 ETIQUETAS_LISTA = {
@@ -158,6 +159,7 @@ def crear_interfaz(mapa):
                 ], className="panel panel-lugares"),
             ], className="zona-mapa"),
             formulario(),
+            panel_modelo(),
         ], id="inicio", className="contenedor principal"),
         *[dcc.Store(id=identificador) for identificador in
           ("lugar-editado", "video-extraido", "ubicacion-encontrada")],
