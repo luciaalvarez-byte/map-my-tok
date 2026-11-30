@@ -152,13 +152,10 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
                 sugeridos[campo] = None
         sugerencia = sugerir_categoria(descripcion, nombre or nombre_detectado) if not categoria else None
         if descripcion:
-            aviso = ("Revisa los datos de ubicación sugeridos."
-                     if nombre_detectado or direccion_detectada or ciudad_detectada
-                     else "Introduce el nombre del lugar o su dirección.")
-            mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
-            if sugerencia:
-                mensajes.append(html.P(f"Categoría sugerida: {sugerencia[0]}. Puedes cambiarla antes de guardar."))
-            elif not categoria:
+            mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion)]
+            if not (nombre_detectado or direccion_detectada or ciudad_detectada):
+                mensajes.append(html.P("Introduce el nombre del lugar o su dirección."))
+            if not sugerencia and not categoria:
                 mensajes.append(html.P("Elige la categoría manualmente."))
             mensaje = html.Div(mensajes)
         else:
