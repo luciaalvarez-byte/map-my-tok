@@ -145,8 +145,33 @@ button:disabled { opacity: .5; cursor: default; }
     .fichas { max-height: 300px; }
 }
 
-.panel-modelo { margin-top: 18px; padding: 16px 20px; }
-.panel-modelo summary { color: var(--verde); font-weight: 750; cursor: pointer; }
+.etiqueta-campo { color: var(--secundario); font-weight: 650; font-size: .83rem; }
+.estrellas { display: flex; flex-wrap: wrap; align-items: center; }
+.estrellas label { position: relative; cursor: pointer; }
+.estrellas label:has(.estrella) { display: inline-grid !important; place-items: center; width: 44px; height: 44px; }
+.solo-lectura, .estrellas input {
+    position: absolute; width: 1px; height: 1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.estrella { color: #966120; font-size: 1.8rem; line-height: 1; }
+.estrella::before { content: var(--vista-estrella, var(--seleccion-estrella, "☆")); }
+.estrellas label:has(input:checked) .estrella,
+.estrellas label:has(~ label:not(:last-child) input:checked) .estrella {
+    --seleccion-estrella: "★";
+}
+@media (hover: hover) {
+    .estrellas:has(label:not(:last-child):hover) .estrella { --vista-estrella: "☆"; }
+    .estrellas:has(label:not(:last-child):hover) label:hover .estrella,
+    .estrellas:has(label:not(:last-child):hover) label:has(~ label:not(:last-child):hover) .estrella {
+        --vista-estrella: "★";
+    }
+}
+.estrellas label:has(input:focus-visible) { outline: 3px solid #b75231; outline-offset: -2px; border-radius: 6px; }
+.estrellas label:last-child { padding: 8px; border-radius: 8px; color: var(--secundario); font-size: .83rem; }
+.estrellas label:last-child:has(input:checked) { background: var(--claro); color: var(--verde); }
+.panel-modelo { margin: 18px 4px 0; color: var(--secundario); font-size: .85rem; }
+.panel-modelo summary { margin-top: 6px; color: var(--verde); font-weight: 650; cursor: pointer; }
+.panel-modelo details[open] { background: var(--papel); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; margin-top: 10px; }
 .contenido-modelo { display: grid; gap: 12px; margin-top: 12px; }
 .contenido-modelo p { color: var(--secundario); max-width: 85ch; }
 .contenido-modelo .algoritmo-modelo { color: var(--tinta); font-weight: 700; }

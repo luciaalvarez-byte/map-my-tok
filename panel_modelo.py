@@ -87,7 +87,11 @@ def panel_modelo():
         contenido = contenido_modelo(informe)
     except (OSError, ValueError, TypeError, KeyError):
         contenido = [html.P("La evaluación estará disponible después de ejecutar el entrenamiento.")]
-    return html.Details([
-        html.Summary("Cómo funciona la clasificación automática"),
-        html.Div(contenido, className="contenido-modelo"),
-    ], className="panel panel-modelo")
+    return html.Section([
+        html.P("MapMyTok puede sugerir una categoría a partir de la descripción del TikTok. "
+               "Puedes cambiarla antes de guardar."),
+        html.Details([
+            html.Summary("Ver detalles del modelo"),
+            html.Div(contenido, className="contenido-modelo"),
+        ]),
+    ], className="panel-modelo")

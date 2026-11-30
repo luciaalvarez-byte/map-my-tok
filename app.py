@@ -136,10 +136,11 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
             "", None, f"Editar {lugar['nombre']}", lugar["id"], lugar["url_tiktok"],
             lugar["nombre"], None, lugar["latitud"], lugar["longitud"], lugar["categoria"],
             lugar["coleccion"] or None, lugar["estado"] or "Pendiente",
-            lugar["valoracion"], lugar["comentarios"], None, lugar["direccion"],
+            lugar["valoracion"] if lugar["valoracion"] is not None else 0,
+            lugar["comentarios"], None, lugar["direccion"],
         )
 
-    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", None, "", "", ""
+    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", 0, "", "", ""
 
 
 def referencia_ubicacion(direccion, ciudad):
@@ -291,7 +292,8 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
             url = video["canonica"]
         coleccion = (nueva_coleccion or "").strip() or coleccion
         guardar_lugar(nombre, latitud, longitud, url, categoria, coleccion, estado,
-                      valoracion, comentarios, id_lugar=editado, direccion=direccion)
+                      None if valoracion == 0 else valoracion, comentarios,
+                      id_lugar=editado, direccion=direccion)
         if editado is not None:
             return "Lugar actualizado.", actualizacion + 1, no_update
         return "Lugar guardado correctamente.", actualizacion + 1, actualizacion + 1

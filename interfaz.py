@@ -30,6 +30,21 @@ def opciones_valoracion():
             for n in range(1, 6)]
 
 
+def valoracion_estrellas():
+    opciones = [
+        {"label": html.Span([
+            html.Span(className="estrella", **{"aria-hidden": "true"}),
+            html.Span(opcion["label"], className="solo-lectura"),
+        ]), "value": opcion["value"]}
+        for opcion in opciones_valoracion()
+    ]
+    opciones.append({"label": "Sin valoración", "value": 0})
+    return html.Div([
+        html.Span("Valoración", id="etiqueta-valoracion", className="etiqueta-campo"),
+        dcc.RadioItems(opciones, 0, id="valoracion", className="estrellas"),
+    ], className="campo", role="group", **{"aria-labelledby": "etiqueta-valoracion"})
+
+
 def campo(etiqueta, componente):
     if isinstance(componente, dcc.Dropdown):
         componente.labels = ETIQUETAS_LISTA
@@ -123,10 +138,8 @@ def formulario():
                 campo("Colección", dcc.Dropdown(id="coleccion", placeholder="Sin colección")),
                 campo("O crea una colección al guardar",
                       dcc.Input(id="nueva-coleccion", type="text", placeholder="Ej. Viaje a Londres")),
-                html.Div([
-                    campo("Estado", dcc.Dropdown(ESTADOS, "Pendiente", id="estado", clearable=False)),
-                    campo("Valoración", dcc.Dropdown(opciones_valoracion(), id="valoracion", placeholder="Opcional")),
-                ], className="campos-dobles"),
+                campo("Estado", dcc.Dropdown(ESTADOS, "Pendiente", id="estado", clearable=False)),
+                valoracion_estrellas(),
                 campo("Comentarios", dcc.Textarea(id="comentarios", placeholder="¿Qué quieres recordar de este lugar?")),
             ]),
         ], className="pasos"),
