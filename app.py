@@ -216,10 +216,17 @@ def resultado_seleccionado(busqueda, opcion):
     State("direccion-busqueda", "value"),
     State("direccion-ubicacion", "value"),
     State("ciudad", "value"),
+    State("ubicacion-encontrada", "data"),
+    State("lugar-editado", "data"),
     prevent_initial_call=True,
 )
 def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado,
-                     url_formulario, nombre, direccion, ciudad):
+                     url_formulario, nombre, direccion, ciudad, busqueda_anterior, editado):
+    if (set(ctx.triggered_prop_ids) == {"url-formulario.data"} and url_formulario
+            and busqueda_anterior and busqueda_anterior.get("sin_video") is True
+            and busqueda_anterior["referencia"] == referencia_ubicacion(direccion, ciudad)):
+        # La primera URL identifica el borrador que ya tenía una ubicación elegida.
+        return no_update, {**busqueda_anterior, "url": url_formulario, "sin_video": False}, no_update, no_update
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
     nombre, direccion, ciudad = ((valor or "").strip() for valor in (nombre, direccion, ciudad))
@@ -240,6 +247,7 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado,
     return "Selecciona la ubicación correcta.", {
         "referencia": referencia_ubicacion(direccion, ciudad), "resultados": resultados,
         "url": url_formulario,
+        "sin_video": url_formulario is None and editado is None,
     }, opciones, None
 
 
@@ -314,6 +322,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
     State("filtro-estado", "value"),
     State("filtro-valoracion", "value"),
     prevent_initial_call=True,
+    running=[(Output("boton-confirmar", "disabled"), True, False)],
 )
 def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualizacion, editado, seleccionado,
                     url, url_formulario, video, nombre, direccion, ciudad, busqueda, opcion, latitud, longitud,
