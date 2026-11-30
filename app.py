@@ -15,7 +15,7 @@ from buscar_coordenadas import buscar_lugar, clave_texto, validar_coordenadas
 from interfaz import COLORES, crear_interfaz, ficha, ficha_ubicacion
 from modelo_lugares import sugerir_categoria
 from probar_tiktok import extraer_metadatos, normalizar_url
-from procesar_texto import extraer_lugar_y_direccion
+from procesar_texto import extraer_ciudad, extraer_lugar_y_direccion
 
 app = Dash(__name__, title="MapMyTok", update_title="Actualizando…")
 app.index_string = app.index_string.replace("<html>", '<html lang="es">', 1)
@@ -91,18 +91,23 @@ app.layout = crear_interfaz(crear_mapa([]))
     State("selector-lugar", "value"),
     State("direccion-busqueda", "value"),
     State("categoria", "value"),
+    State("direccion-ubicacion", "value"),
+    State("ciudad", "value"),
     prevent_initial_call=True,
 )
-def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado, url, seleccionado, nombre, categoria):
+def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
+                        url, seleccionado, nombre, categoria, direccion, ciudad):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
             return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 14)
         descripcion, canonica = extraer_metadatos(url)
-        nombre_detectado, direccion = extraer_lugar_y_direccion(descripcion)
+        nombre_detectado, direccion_detectada = extraer_lugar_y_direccion(descripcion)
+        ciudad_detectada = extraer_ciudad(descripcion, direccion_detectada)
         sugerencia = sugerir_categoria(descripcion, nombre or nombre_detectado) if not categoria else None
         if descripcion:
-            aviso = ("Revisa el nombre y la dirección detectados." if nombre_detectado or direccion
+            aviso = ("Revisa los datos de ubicación sugeridos."
+                     if nombre_detectado or direccion_detectada or ciudad_detectada
                      else "Introduce el nombre del lugar o su dirección.")
             mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
             if sugerencia:
@@ -113,8 +118,10 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado, u
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
         return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
-                no_update, nombre_detectado or no_update, no_update, no_update, no_update,
-                sugerencia or no_update, *([no_update] * 5), direccion or no_update)
+                no_update, (nombre_detectado or no_update) if not nombre else no_update,
+                (ciudad_detectada or no_update) if not ciudad else no_update, no_update, no_update,
+                sugerencia or no_update, *([no_update] * 5),
+                (direccion_detectada or no_update) if not direccion else no_update)
 
     if ctx.triggered_id == "boton-editar":
         try:
@@ -169,6 +176,9 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombr
     except (RequestException, ValueError, KeyError, TypeError):
         return "La búsqueda no está disponible. Inténtalo de nuevo o abre Opciones avanzadas.", None, [], None
     if not resultados:
+        if nombre and not direccion:
+            return ("No hemos podido identificar la ubicación exacta. Escribe el recinto o la dirección "
+                    "en «Dirección o ubicación» y vuelve a buscar."), None, [], None
         return "No encontramos coincidencias. Prueba con otro nombre, una dirección o la ciudad.", None, [], None
     opciones = [{"label": ficha_ubicacion(lugar), "value": i}
                 for i, lugar in enumerate(resultados)]

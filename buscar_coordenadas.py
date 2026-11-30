@@ -2,7 +2,7 @@ import os
 import re
 from threading import Lock
 from time import monotonic, sleep
-from unicodedata import normalize
+from unicodedata import combining, normalize
 
 import requests
 
@@ -66,6 +66,19 @@ def clave_texto(texto):
     return " ".join(normalize("NFKC", texto).casefold().split())
 
 
+def coincide_nombre(nombre, lugar):
+    if lugar.get("es_direccion"):
+        return False
+    # Admite variantes de acentos y sufijos de sucursal, pero exige el nombre completo.
+    def palabras(texto):
+        normalizado = normalize("NFKD", texto.casefold())
+        return " ".join(re.findall(r"[^\W_]+", "".join(c for c in normalizado if not combining(c))))
+
+    buscado = palabras(nombre)
+    encontrado = palabras(lugar["nombre"])
+    return bool(buscado) and f" {buscado} " in f" {encontrado} "
+
+
 def buscar_lugar(nombre, direccion, ciudad):
     """Prueba hasta tres consultas distintas y se detiene al encontrar candidatos."""
     partes = [parte.strip() for parte in direccion.split(",") if parte.strip()]
@@ -85,10 +98,11 @@ def buscar_lugar(nombre, direccion, ciudad):
     )))
     for intento, consulta in enumerate(consultas):
         resultados = buscar_coordenadas(consulta)
+        if nombre and intento == 0:
+            resultados = [lugar for lugar in resultados if coincide_nombre(nombre, lugar)]
         if resultados:
             return [
-                {**lugar, "aproximada": not nombre or intento > 0 or lugar.get("es_direccion", False)
-                 or clave_texto(lugar["nombre"]) != clave_texto(nombre)}
+                {**lugar, "aproximada": not nombre or intento > 0}
                 for lugar in resultados
             ]
     return []
