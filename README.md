@@ -144,10 +144,10 @@ de precisión macro, 63,3 % de recall macro y 63,6 % de F1 macro). La sección
 métricas por categoría y la matriz de confusión del informe generado.
 Las métricas macro promedian el resultado de las seis categorías con el mismo
 peso. Las predicciones de la evaluación siempre eligen una categoría. En el
-formulario hay una opción de abstención para textos breves, con poco
-vocabulario conocido o con puntuación máxima inferior a 0,28. Ese umbral es
-práctico y la puntuación no se interpreta como probabilidad de acierto en vídeos
-reales. Con cinco ejemplos sintéticos de prueba por clase, la evaluación es
+formulario se omite la sugerencia si la descripción es demasiado breve o
+tiene poco vocabulario conocido. Con suficiente texto, una puntuación máxima
+inferior a 0,28 se muestra como una sugerencia de baja confianza. La puntuación
+no se interpreta como probabilidad de acierto en vídeos reales. Con cinco ejemplos sintéticos de prueba por clase, la evaluación es
 exploratoria y no permite estimar de forma fiable el rendimiento en producción.
 
 Para probarlo, inicia la aplicación tras entrenar y pega la URL de un vídeo

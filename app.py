@@ -111,7 +111,9 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
                      else "Introduce el nombre del lugar o su dirección.")
             mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
             if sugerencia:
-                mensajes.append(html.P(f"Categoría sugerida: {sugerencia}. Puedes cambiarla antes de guardar."))
+                categoria_sugerida, baja_confianza = sugerencia
+                etiqueta = "Sugerencia de baja confianza" if baja_confianza else "Categoría sugerida"
+                mensajes.append(html.P(f"{etiqueta}: {categoria_sugerida}. Puedes cambiarla antes de guardar."))
             elif not categoria:
                 mensajes.append(html.P("Elige la categoría manualmente."))
             mensaje = html.Div(mensajes)
@@ -120,7 +122,7 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
         return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
                 no_update, (nombre_detectado or no_update) if not nombre else no_update,
                 (ciudad_detectada or no_update) if not ciudad else no_update, no_update, no_update,
-                sugerencia or no_update, *([no_update] * 5),
+                sugerencia[0] if sugerencia else no_update, *([no_update] * 5),
                 (direccion_detectada or no_update) if not direccion else no_update)
 
     if ctx.triggered_id == "boton-editar":

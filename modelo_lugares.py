@@ -33,6 +33,7 @@ def cargar_modelo():
 
 
 def sugerir_categoria(descripcion, nombre=""):
+    """Devuelve la mejor categoría y si su puntuación debe marcarse como baja."""
     if len(re.findall(r"[^\W\d_]{2,}", texto_del_lugar(descripcion))) < 4:
         return None
     modelo = cargar_modelo()
@@ -46,9 +47,9 @@ def sugerir_categoria(descripcion, nombre=""):
         puntuaciones = modelo[1].predict_proba(variables)[0]
         mejor = int(puntuaciones.argmax())
         categoria = modelo.classes_[mejor]
-        # Umbral práctico de abstención. No es una estimación de acierto en producción.
-        if puntuaciones[mejor] >= 0.28 and categoria in CATEGORIAS:
-            return str(categoria)
+        # El umbral solo cambia el aviso. La puntuación no estima el acierto en producción.
+        if categoria in CATEGORIAS:
+            return str(categoria), puntuaciones[mejor] < 0.28
     except Exception:
         logger.exception("No se pudo predecir la categoría del lugar.")
     return None
