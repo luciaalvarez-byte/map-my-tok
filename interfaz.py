@@ -92,9 +92,11 @@ def formulario():
             html.Fieldset([
                 html.Legend("Ubicación"),
                 html.Div([
-                    campo("Buscar restaurante, cafetería o lugar",
+                    campo("Nombre del lugar",
                           dcc.Input(id="direccion-busqueda", type="search",
                                     placeholder="Buscar restaurante, cafetería o lugar")),
+                    campo("Dirección o ubicación",
+                          dcc.Input(id="direccion-ubicacion", type="text", placeholder="Calle, número, código postal")),
                     campo("Ciudad (opcional)", dcc.Input(id="ciudad", type="text", placeholder="Ej. Madrid")),
                     html.Button("Buscar ubicación", id="boton-buscar"),
                 ], className="buscador-ubicacion"),

@@ -1,6 +1,8 @@
 import os
+import re
 from threading import Lock
 from time import monotonic, sleep
+from unicodedata import normalize
 
 import requests
 
@@ -28,6 +30,8 @@ def preparar_resultado(lugar):
         "direccion": direccion,
         "ciudad": ciudad,
         "pais": pais,
+        "es_direccion": lugar.get("category") == "highway" or lugar.get("addresstype") in
+        {"road", "house", "city", "town", "village", "municipality", "postcode", "country"},
         "latitud": float(lugar["lat"]),
         "longitud": float(lugar["lon"]),
     }
@@ -56,6 +60,38 @@ def buscar_coordenadas(direccion):
             respuesta.raise_for_status()
             _cache[clave] = [preparar_resultado(lugar) for lugar in respuesta.json()]
         return _cache[clave]
+
+
+def clave_texto(texto):
+    return " ".join(normalize("NFKC", texto).casefold().split())
+
+
+def buscar_lugar(nombre, direccion, ciudad):
+    """Prueba hasta tres consultas distintas y se detiene al encontrar candidatos."""
+    partes = [parte.strip() for parte in direccion.split(",") if parte.strip()]
+    sin_codigo_postal = [partes[0], *(
+        re.sub(r"^\d{4}(?:-\d{3}|\d)(?:\s+|$)", "", parte)
+        for parte in partes[1:]
+    )] if partes else []
+    if ciudad and clave_texto(ciudad) not in {clave_texto(p) for p in sin_codigo_postal}:
+        partes.append(ciudad)
+        sin_codigo_postal.append(ciudad)
+    ubicacion = ", ".join(partes)
+    simplificada = ", ".join(filter(None, sin_codigo_postal))
+    consultas = dict.fromkeys(filter(None, (
+        ", ".join(filter(None, (nombre, ubicacion))),
+        ubicacion if direccion else "",
+        simplificada if direccion else "",
+    )))
+    for intento, consulta in enumerate(consultas):
+        resultados = buscar_coordenadas(consulta)
+        if resultados:
+            return [
+                {**lugar, "aproximada": not nombre or intento > 0 or lugar.get("es_direccion", False)
+                 or clave_texto(lugar["nombre"]) != clave_texto(nombre)}
+                for lugar in resultados
+            ]
+    return []
 
 
 def validar_coordenadas(latitud, longitud):

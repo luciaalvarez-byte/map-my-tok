@@ -2,16 +2,45 @@ import re
 
 from probar_tiktok import obtener_descripcion
 
-def extraer_pista_ubicacion(descripcion):
-    """Conserva únicamente texto con una señal explícita de ubicación."""
+PREFIJO_CALLE = (
+    r"\b(?:calle|c/|avenida|av\.?|plaza|paseo|carretera|rua|calçada|travessa|largo|praça|estrada)"
+    r"\s+[^,;\n]+?\s+\d+[a-z]?\b"
+)
+CALLE_INGLESA = (
+    r"\b\d+[a-z]?\s+[^,;\n]+?\s+(?:street|road|avenue|lane|drive|square|way|st\.?|rd\.?)\b"
+)
+TRAMO_CALLE = re.compile(f"{PREFIJO_CALLE}|{CALLE_INGLESA}", re.IGNORECASE)
+PISTA = re.compile(
+    r"(?:📍|^\s*(ubicación|dirección|lugar|dónde|nome|nombre|name|endereço|address|location|local)\s*:)"
+    r"\s*([^#💶💰]+)", re.IGNORECASE
+)
+
+
+def extraer_lugar_y_direccion(descripcion):
+    """Separa pistas explícitas y tramos reconocibles de calle con portal."""
+    nombre = direccion = ""
     for linea in (descripcion or "").splitlines():
-        coincidencia = re.search(
-            r"(?:📍|^\s*(?:ubicación|dirección|ciudad|lugar|dónde)\s*:)\s*([^#💶💰]+)",
-            linea, re.IGNORECASE
-        )
-        if coincidencia and (pista := coincidencia[1].strip(" ,.-")):
-            return pista[:200]
-    return None
+        pista = PISTA.search(linea)
+        texto = (pista[2] if pista else linea.split("#", 1)[0]).strip(" ,.-")
+        etiqueta = (pista[1] or "").casefold() if pista else ""
+        if etiqueta in {"nome", "nombre", "name"}:
+            nombre = nombre or texto
+            continue
+        tramo = TRAMO_CALLE.search(texto)
+        if tramo and (pista or tramo.start() == 0):
+            direccion = direccion or texto[tramo.start():].strip()
+            if tramo.start():
+                nombre = nombre or texto[:tramo.start()].strip(" ,.-–—:|")
+        elif etiqueta in {"dirección", "endereço", "address"}:
+            direccion = direccion or texto
+        elif pista and etiqueta in {"", "lugar", "local"} and "," not in texto and len(texto.split()) <= 12 and not re.search(r"\d", texto):
+            nombre = nombre or texto
+    return nombre, direccion
+
+
+def extraer_pista_ubicacion(descripcion):
+    nombre, direccion = extraer_lugar_y_direccion(descripcion)
+    return ", ".join(filter(None, (nombre, direccion))) or None
 
 
 if __name__ == "__main__":

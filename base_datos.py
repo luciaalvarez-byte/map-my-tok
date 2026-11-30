@@ -13,7 +13,7 @@ RUTA_BD = Path(os.environ.get("MAPMYTOK_DB_PATH") or
 CATEGORIAS = ("Restaurantes", "Cafeterías", "Naturaleza", "Cultura", "Ocio", "Tiendas")
 ESTADOS = ("Pendiente", "Visitado")
 CAMPOS = ("nombre", "latitud", "longitud", "url_tiktok", "categoria",
-          "coleccion", "estado", "valoracion", "comentarios")
+          "coleccion", "estado", "valoracion", "comentarios", "direccion")
 
 
 class VideoDuplicado(ValueError):
@@ -30,6 +30,7 @@ def conectar():
 def crear_base_datos():
     RUTA_BD.parent.mkdir(parents=True, exist_ok=True)
     with conectar() as conexion:
+        conexion.execute("BEGIN IMMEDIATE")
         conexion.execute("""
         CREATE TABLE IF NOT EXISTS lugares (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,9 +42,13 @@ def crear_base_datos():
             coleccion TEXT,
             estado TEXT DEFAULT 'Pendiente',
             valoracion INTEGER,
-            comentarios TEXT
+            comentarios TEXT,
+            direccion TEXT NOT NULL DEFAULT ''
         )
         """)
+        columnas = {fila["name"] for fila in conexion.execute("PRAGMA table_info(lugares)")}
+        if "direccion" not in columnas:
+            conexion.execute("ALTER TABLE lugares ADD COLUMN direccion TEXT NOT NULL DEFAULT ''")
         conexion.execute("""
         CREATE TABLE IF NOT EXISTS colecciones (
             clave TEXT PRIMARY KEY,
@@ -91,7 +96,7 @@ def clave_video(url):
 
 
 def guardar_lugar(nombre, latitud, longitud, url_tiktok, categoria,
-                  coleccion="", estado="Pendiente", valoracion=None, comentarios="", *, id_lugar=None):
+                  coleccion="", estado="Pendiente", valoracion=None, comentarios="", *, id_lugar=None, direccion=""):
     nombre = (nombre or "").strip()
     url = normalizar_url(url_tiktok)
     if not nombre or not url:
@@ -112,7 +117,7 @@ def guardar_lugar(nombre, latitud, longitud, url_tiktok, categoria,
                 raise VideoDuplicado("Ya hay un lugar guardado con ese vídeo.")
         coleccion = registrar_coleccion(conexion, coleccion)
         datos = (nombre, latitud, longitud, url, categoria, coleccion,
-                 estado, valoracion, (comentarios or "").strip())
+                 estado, valoracion, (comentarios or "").strip(), (direccion or "").strip())
         if id_lugar is None:
             columnas = ", ".join(CAMPOS)
             parametros = ", ".join("?" for _ in CAMPOS)

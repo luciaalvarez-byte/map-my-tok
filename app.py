@@ -11,11 +11,11 @@ from base_datos import (
     consultar_colecciones, consultar_lugares, crear_base_datos,
     eliminar_lugar, guardar_lugar,
 )
-from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
+from buscar_coordenadas import buscar_lugar, clave_texto, validar_coordenadas
 from interfaz import COLORES, crear_interfaz, ficha, ficha_ubicacion
 from modelo_lugares import sugerir_categoria
 from probar_tiktok import extraer_metadatos, normalizar_url
-from procesar_texto import extraer_pista_ubicacion
+from procesar_texto import extraer_lugar_y_direccion
 
 app = Dash(__name__, title="MapMyTok", update_title="Actualizando…")
 app.index_string = app.index_string.replace("<html>", '<html lang="es">', 1)
@@ -81,6 +81,7 @@ app.layout = crear_interfaz(crear_mapa([]))
     Output("valoracion", "value"),
     Output("comentarios", "value"),
     Output("nueva-coleccion", "value"),
+    Output("direccion-ubicacion", "value"),
     Input("boton-anadir", "n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
@@ -96,12 +97,13 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado, u
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
-            return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 13)
+            return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 14)
         descripcion, canonica = extraer_metadatos(url)
-        pista = extraer_pista_ubicacion(descripcion)
-        sugerencia = sugerir_categoria(descripcion, nombre) if not categoria else None
+        nombre_detectado, direccion = extraer_lugar_y_direccion(descripcion)
+        sugerencia = sugerir_categoria(descripcion, nombre or nombre_detectado) if not categoria else None
         if descripcion:
-            aviso = f"Posible ubicación: {pista}" if pista else "Introduce el nombre del lugar y su ciudad."
+            aviso = ("Revisa el nombre y la dirección detectados." if nombre_detectado or direccion
+                     else "Introduce el nombre del lugar o su dirección.")
             mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
             if sugerencia:
                 mensajes.append(html.P(f"Categoría sugerida: {sugerencia}. Puedes cambiarla antes de guardar."))
@@ -111,28 +113,28 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado, u
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
         return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
-                no_update, pista or no_update, no_update, no_update, no_update,
-                sugerencia or no_update, *([no_update] * 5))
+                no_update, nombre_detectado or no_update, no_update, no_update, no_update,
+                sugerencia or no_update, *([no_update] * 5), direccion or no_update)
 
     if ctx.triggered_id == "boton-editar":
         try:
             lugar = next((lugar for lugar in consultar_lugares() if lugar["id"] == seleccionado), None)
         except sqlite3.Error:
-            return "No se pudo leer la base de datos.", *([no_update] * 14)
+            return "No se pudo leer la base de datos.", *([no_update] * 15)
         if lugar is None:
-            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 14)
+            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 15)
         return (
             "", None, f"Editar {lugar['nombre']}", lugar["id"], lugar["url_tiktok"],
             lugar["nombre"], None, lugar["latitud"], lugar["longitud"], lugar["categoria"],
             lugar["coleccion"] or None, lugar["estado"] or "Pendiente",
-            lugar["valoracion"], lugar["comentarios"], None,
+            lugar["valoracion"], lugar["comentarios"], None, lugar["direccion"],
         )
 
-    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", None, "", ""
+    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", None, "", "", ""
 
 
-def consulta_ubicacion(nombre, ciudad):
-    return ", ".join(parte.strip() for parte in (nombre, ciudad) if parte and parte.strip())
+def referencia_ubicacion(direccion, ciudad):
+    return [clave_texto(direccion or ""), clave_texto(ciudad or "")]
 
 
 def resultado_seleccionado(busqueda, opcion):
@@ -151,18 +153,19 @@ def resultado_seleccionado(busqueda, opcion):
     Input("boton-nuevo", "n_clicks"),
     Input("abrir-editor", "n_clicks"),
     Input("nuevo-lugar-guardado", "data"),
-    Input("direccion-busqueda", "value"),
-    Input("ciudad", "value"),
+    State("direccion-busqueda", "value"),
+    State("direccion-ubicacion", "value"),
+    State("ciudad", "value"),
     prevent_initial_call=True,
 )
-def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombre, ciudad):
+def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombre, direccion, ciudad):
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
-    if not (nombre or "").strip():
+    nombre, direccion, ciudad = ((valor or "").strip() for valor in (nombre, direccion, ciudad))
+    if not (nombre or direccion):
         return "Escribe el nombre o la dirección del lugar. Puedes añadir la ciudad.", None, [], None
-    consulta = consulta_ubicacion(nombre, ciudad)
     try:
-        resultados = buscar_coordenadas(consulta)
+        resultados = buscar_lugar(nombre, direccion, ciudad)
     except (RequestException, ValueError, KeyError, TypeError):
         return "La búsqueda no está disponible. Inténtalo de nuevo o abre Opciones avanzadas.", None, [], None
     if not resultados:
@@ -170,21 +173,45 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombr
     opciones = [{"label": ficha_ubicacion(lugar), "value": i}
                 for i, lugar in enumerate(resultados)]
     opciones.append({"label": "Usar opciones avanzadas", "value": "manual"})
-    return "Selecciona la ubicación correcta.", {"consulta": consulta, "resultados": resultados}, opciones, None
+    return "Selecciona la ubicación correcta.", {"referencia": referencia_ubicacion(direccion, ciudad), "resultados": resultados}, opciones, None
 
 
 @app.callback(
     Output("ubicacion-seleccionada", "children"),
     Input("opciones-ubicacion", "value"),
     Input("ubicacion-encontrada", "data"),
+    Input("direccion-busqueda", "value"),
+    Input("direccion-ubicacion", "value"),
+    Input("ciudad", "value"),
+    Input("latitud", "value"),
+    Input("longitud", "value"),
 )
-def mostrar_ubicacion_seleccionada(opcion, busqueda):
+def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, latitud, longitud):
     lugar = resultado_seleccionado(busqueda, opcion)
+    if lugar and busqueda["referencia"] != referencia_ubicacion(direccion, ciudad):
+        return "La dirección o ciudad cambió. Busca de nuevo y confirma la ubicación."
     if lugar:
-        return [html.Strong("Ubicación seleccionada"), ficha_ubicacion(lugar)]
-    if opcion == "manual":
-        return "Abre Opciones avanzadas para revisar la ubicación manual."
-    return ""
+        latitud, longitud = lugar["latitud"], lugar["longitud"]
+    elif busqueda and opcion != "manual":
+        return ""
+
+    if not validar_coordenadas(latitud, longitud):
+        return "Abre Opciones avanzadas para revisar la ubicación manual." if opcion == "manual" else ""
+
+    figura = go.Figure(go.Scattermap(
+        lat=[latitud], lon=[longitud], mode="markers", marker={"size": 13, "color": "#225a43"},
+        hoverinfo="skip",
+    ))
+    figura.update_layout(map_center={"lat": latitud, "lon": longitud}, map_zoom=16,
+                         map_style="carto-positron", height=190)
+    return [
+        html.Strong("Ubicación seleccionada"),
+        html.Span(nombre.strip() if nombre and nombre.strip() else "Introduce el nombre del lugar."),
+        ficha_ubicacion(lugar) if lugar else html.Span(direccion or "Ubicación manual o guardada"),
+        html.Small("Ubicación aproximada. Comprueba el punto: la búsqueda no confirma el establecimiento.")
+        if lugar and lugar.get("aproximada") else None,
+        dcc.Graph(figure=ajustar_mapa(figura), config={"displayModeBar": False}),
+    ]
 
 
 @app.callback(
@@ -202,6 +229,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda):
     State("url-tiktok", "value"),
     State("video-extraido", "data"),
     State("direccion-busqueda", "value"),
+    State("direccion-ubicacion", "value"),
     State("ciudad", "value"),
     State("ubicacion-encontrada", "data"),
     State("opciones-ubicacion", "value"),
@@ -216,7 +244,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda):
     prevent_initial_call=True,
 )
 def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualizacion, editado, seleccionado,
-                    url, video, nombre, ciudad, busqueda, opcion, latitud, longitud,
+                    url, video, nombre, direccion, ciudad, busqueda, opcion, latitud, longitud,
                     categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
     accion = ctx.triggered_id
     if accion in {"boton-editar", "boton-nuevo", "abrir-editor"}:
@@ -229,12 +257,21 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
             return "Lugar eliminado.", actualizacion + 1, no_update
         if busqueda and opcion is None:
             return "Selecciona un resultado o elige «Usar opciones avanzadas».", no_update, no_update
+        direccion = (direccion or "").strip()
         if isinstance(opcion, int):
             lugar = resultado_seleccionado(busqueda, opcion)
-            if not lugar or busqueda["consulta"] != consulta_ubicacion(nombre, ciudad):
+            if not lugar or busqueda["referencia"] != referencia_ubicacion(direccion, ciudad):
                 return "La búsqueda ha cambiado. Vuelve a buscar la ubicación.", no_update, no_update
             latitud, longitud = lugar["latitud"], lugar["longitud"]
-            nombre = lugar["nombre"]
+            if not direccion:
+                direccion = ", ".join(dict.fromkeys(filter(None, (
+                    lugar.get("direccion"), lugar.get("ciudad"), lugar.get("pais"),
+                ))))
+        elif editado is not None and opcion != "manual":
+            anterior = next((lugar for lugar in consultar_lugares() if lugar["id"] == editado), None)
+            if (anterior and clave_texto(direccion) != clave_texto(anterior["direccion"])
+                    and (latitud, longitud) == (anterior["latitud"], anterior["longitud"])):
+                return "La dirección cambió. Busca y confirma su ubicación o revisa Opciones avanzadas.", no_update, no_update
         if not validar_coordenadas(latitud, longitud):
             return "Selecciona una ubicación o revisa los valores en Opciones avanzadas.", no_update, no_update
         url = normalizar_url(url)
@@ -242,7 +279,7 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
             url = video["canonica"]
         coleccion = (nueva_coleccion or "").strip() or coleccion
         guardar_lugar(nombre, latitud, longitud, url, categoria, coleccion, estado,
-                      valoracion, comentarios, id_lugar=editado)
+                      valoracion, comentarios, id_lugar=editado, direccion=direccion)
         if editado is not None:
             return "Lugar actualizado.", actualizacion + 1, no_update
         return "Lugar guardado correctamente.", actualizacion + 1, actualizacion + 1
@@ -329,6 +366,7 @@ def mostrar_detalle(id_lugar, actualizacion):
     url = normalizar_url(lugar["url_tiktok"])
     return html.Div([
         html.H3(lugar["nombre"]),
+        html.P(lugar["direccion"]) if lugar["direccion"] else None,
         html.P(lugar["comentarios"]) if lugar["comentarios"] else None,
         html.Div([
             html.A("Ver en TikTok ↗", href=url, target="_blank", rel="noopener noreferrer") if url else None,
