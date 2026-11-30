@@ -139,9 +139,9 @@ de regenerar los archivos. El proceso de Dash carga el clasificador entrenado
 cuando se necesita y reutiliza esa instancia para las predicciones.
 
 La evaluación inicial obtuvo 19 de 30 aciertos (63,3 % de exactitud, 67,8 %
-de precisión macro, 63,3 % de recall macro y 63,6 % de F1 macro). La sección
-**Ver detalles del modelo** muestra la distribución, las
-métricas por categoría y la matriz de confusión del informe generado.
+de precisión macro, 63,3 % de recall macro y 63,6 % de F1 macro).
+El informe generado contiene la distribución, las métricas por categoría y la
+matriz de confusión.
 Las métricas macro promedian el resultado de las seis categorías con el mismo
 peso. Las predicciones de la evaluación siempre eligen una categoría. En el
 formulario se omite la sugerencia si la descripción es demasiado breve o
