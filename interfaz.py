@@ -162,6 +162,6 @@ def crear_interfaz(mapa):
             panel_modelo(),
         ], id="inicio", className="contenedor principal"),
         *[dcc.Store(id=identificador) for identificador in
-          ("lugar-editado", "video-extraido", "ubicacion-encontrada")],
+          ("lugar-editado", "video-extraido", "ubicacion-encontrada", "nuevo-lugar-guardado")],
         dcc.Store(id="actualizacion", data=0),
     ])

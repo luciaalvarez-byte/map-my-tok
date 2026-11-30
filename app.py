@@ -85,13 +85,14 @@ app.layout = crear_interfaz(crear_mapa([]))
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
     Input("abrir-editor", "n_clicks"),
+    Input("nuevo-lugar-guardado", "data"),
     State("url-tiktok", "value"),
     State("selector-lugar", "value"),
     State("direccion-busqueda", "value"),
     State("categoria", "value"),
     prevent_initial_call=True,
 )
-def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, url, seleccionado, nombre, categoria):
+def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado, url, seleccionado, nombre, categoria):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
@@ -127,7 +128,7 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, url, seleccionado
             lugar["valoracion"], lugar["comentarios"], None,
         )
 
-    return "", None, "Añadir un lugar", None, None, None, None, None, None, None, None, "Pendiente", None, None, None
+    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", None, "", ""
 
 
 def consulta_ubicacion(nombre, ciudad):
@@ -143,11 +144,12 @@ def consulta_ubicacion(nombre, ciudad):
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
     Input("abrir-editor", "n_clicks"),
+    Input("nuevo-lugar-guardado", "data"),
     Input("direccion-busqueda", "value"),
     Input("ciudad", "value"),
     prevent_initial_call=True,
 )
-def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nombre, ciudad):
+def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombre, ciudad):
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
     if not (nombre or "").strip():
@@ -168,6 +170,7 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nombre, ciudad):
 @app.callback(
     Output("mensaje-confirmacion", "children"),
     Output("actualizacion", "data"),
+    Output("nuevo-lugar-guardado", "data"),
     Input("boton-confirmar", "n_clicks"),
     Input("boton-eliminar", "submit_n_clicks"),
     Input("boton-editar", "n_clicks"),
@@ -197,34 +200,36 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
                     categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
     accion = ctx.triggered_id
     if accion in {"boton-editar", "boton-nuevo", "abrir-editor"}:
-        return "", no_update
+        return "", no_update, no_update
     try:
         if accion == "boton-eliminar":
             if seleccionado is None:
-                return "Selecciona un lugar guardado para eliminarlo.", no_update
+                return "Selecciona un lugar guardado para eliminarlo.", no_update, no_update
             eliminar_lugar(seleccionado)
-            return "Lugar eliminado.", actualizacion + 1
+            return "Lugar eliminado.", actualizacion + 1, no_update
         if busqueda and opcion is None:
-            return "Selecciona un resultado o elige «Usar coordenadas manuales».", no_update
+            return "Selecciona un resultado o elige «Usar coordenadas manuales».", no_update, no_update
         if isinstance(opcion, int):
             if (not busqueda or busqueda["consulta"] != consulta_ubicacion(nombre, ciudad)
                     or not 0 <= opcion < len(busqueda["resultados"])):
-                return "La búsqueda ha cambiado. Vuelve a buscar la ubicación.", no_update
+                return "La búsqueda ha cambiado. Vuelve a buscar la ubicación.", no_update, no_update
             lugar = busqueda["resultados"][opcion]
             latitud, longitud = lugar["latitud"], lugar["longitud"]
         if not validar_coordenadas(latitud, longitud):
-            return "Selecciona una ubicación o introduce latitud y longitud válidas.", no_update
+            return "Selecciona una ubicación o introduce latitud y longitud válidas.", no_update, no_update
         url = normalizar_url(url)
         if video and url == video["original"]:
             url = video["canonica"]
         coleccion = (nueva_coleccion or "").strip() or coleccion
         guardar_lugar(nombre, latitud, longitud, url, categoria, coleccion, estado,
                       valoracion, comentarios, id_lugar=editado)
-        return "Lugar actualizado." if editado else "Lugar guardado.", actualizacion + 1
+        if editado is not None:
+            return "Lugar actualizado.", actualizacion + 1, no_update
+        return "Lugar guardado correctamente.", actualizacion + 1, actualizacion + 1
     except ValueError as error:
-        return str(error), no_update
+        return str(error), no_update, no_update
     except sqlite3.Error:
-        return "No se pudo guardar el cambio en SQLite. Inténtalo de nuevo.", no_update
+        return "No se pudo guardar el cambio en SQLite. Inténtalo de nuevo.", no_update, no_update
 
 
 @app.callback(
