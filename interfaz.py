@@ -66,6 +66,16 @@ def ficha(lugar):
     ], className="ficha-contenido")
 
 
+def lista_lugares(lugares=(), seleccionado=None):
+    return [
+        html.Button(
+            ficha(lugar), id={"tipo": "ficha-lugar", "id": lugar["id"]}, n_clicks=0,
+            **{"aria-pressed": "true" if lugar["id"] == seleccionado else "false"},
+        )
+        for lugar in lugares
+    ]
+
+
 def panel_filtros():
     return html.Section([
         html.Div([
@@ -180,7 +190,7 @@ def crear_interfaz(mapa):
                         html.H2("Lugares guardados"),
                         html.Button("Mostrar todos", id="boton-mostrar-todos", className="boton-texto"),
                     ], className="fila-titulo"),
-                    dcc.RadioItems(id="selector-lugar", className="fichas"),
+                    html.Div(id="lista-lugares", className="fichas"),
                     html.Div(id="detalle-lugar", className="detalle", **{"aria-live": "polite"}),
                     html.Div([
                         html.Button("Cargar para editar", id="boton-editar", disabled=True),
@@ -197,6 +207,6 @@ def crear_interfaz(mapa):
         ], id="inicio", className="contenedor principal"),
         *[dcc.Store(id=identificador) for identificador in
           ("lugar-editado", "video-extraido", "ubicacion-encontrada", "nuevo-lugar-guardado",
-           "url-formulario", "resultado-guardado")],
+           "url-formulario", "resultado-guardado", "selector-lugar")],
         dcc.Store(id="actualizacion", data=0),
     ])

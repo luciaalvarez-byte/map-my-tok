@@ -1,18 +1,18 @@
 import sqlite3
 from urllib.parse import urlencode
 
-from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
+from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from requests import RequestException
 
 from base_datos import (
-    consultar_colecciones, consultar_lugares, crear_base_datos,
+    clave_coleccion, consultar_colecciones, consultar_lugares, crear_base_datos,
     eliminar_lugar, guardar_lugar,
 )
 from buscar_coordenadas import buscar_lugar, clave_texto, validar_coordenadas
-from interfaz import COLORES, crear_interfaz, ficha, ficha_ubicacion
+from interfaz import COLORES, crear_interfaz, ficha_ubicacion, lista_lugares
 from modelo_lugares import sugerir_categoria
 from probar_tiktok import extraer_metadatos, normalizar_url
 from procesar_texto import extraer_ciudad, extraer_lugar_y_direccion
@@ -103,7 +103,7 @@ def formulario_nuevo(url=no_update, url_formulario=None):
     Input("abrir-editor", "n_clicks"),
     Input("nuevo-lugar-guardado", "data"),
     Input("url-tiktok", "value"),
-    State("selector-lugar", "value"),
+    State("selector-lugar", "data"),
     State("direccion-busqueda", "value"),
     State("categoria", "value"),
     State("direccion-ubicacion", "value"),
@@ -292,7 +292,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
     Input("abrir-editor", "n_clicks"),
     State("actualizacion", "data"),
     State("lugar-editado", "data"),
-    State("selector-lugar", "value"),
+    State("selector-lugar", "data"),
     State("url-tiktok", "value"),
     State("url-formulario", "data"),
     State("video-extraido", "data"),
@@ -309,11 +309,16 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
     State("estado", "value"),
     State("valoracion", "value"),
     State("comentarios", "value"),
+    State("filtro-categoria", "value"),
+    State("filtro-coleccion", "value"),
+    State("filtro-estado", "value"),
+    State("filtro-valoracion", "value"),
     prevent_initial_call=True,
 )
 def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualizacion, editado, seleccionado,
                     url, url_formulario, video, nombre, direccion, ciudad, busqueda, opcion, latitud, longitud,
-                    categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
+                    categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios,
+                    filtro_categoria, filtro_coleccion, filtro_estado, filtro_valoracion):
     accion = ctx.triggered_id
     if accion in {"boton-editar", "boton-nuevo", "abrir-editor"}:
         return "", no_update, no_update
@@ -355,7 +360,13 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
                       id_lugar=editado, direccion=direccion)
         if editado is not None:
             return "Lugar actualizado.", actualizacion + 1, no_update
-        return "Lugar guardado correctamente.", actualizacion + 1, actualizacion + 1
+        datos = {"categoria": categoria, "coleccion": clave_coleccion(coleccion),
+                 "estado": estado, "valoracion": valoracion or None}
+        coleccion_activa = clave_coleccion(filtro_coleccion) if filtro_coleccion is not None else None
+        mensaje = "Lugar guardado correctamente."
+        if not filtrar_lugares([datos], filtro_categoria, coleccion_activa, filtro_estado, filtro_valoracion):
+            mensaje += " Los filtros activos lo ocultan."
+        return mensaje, actualizacion + 1, actualizacion + 1
     except ValueError as error:
         return str(error), no_update, no_update
     except sqlite3.Error:
@@ -389,8 +400,8 @@ def limpiar_filtros(n_mostrar, n_limpiar):
 
 @app.callback(
     Output("mapa-lugares", "figure"),
-    Output("selector-lugar", "options"),
-    Output("selector-lugar", "value"),
+    Output("lista-lugares", "children"),
+    Output("selector-lugar", "data"),
     Output("filtro-coleccion", "options"),
     Output("coleccion", "options"),
     Output("mensaje-lista", "children"),
@@ -399,43 +410,46 @@ def limpiar_filtros(n_mostrar, n_limpiar):
     Input("filtro-coleccion", "value"),
     Input("filtro-estado", "value"),
     Input("filtro-valoracion", "value"),
-    State("selector-lugar", "value"),
+    Input("mapa-lugares", "clickData"),
+    Input({"tipo": "ficha-lugar", "id": ALL}, "n_clicks"),
+    State("selector-lugar", "data"),
 )
-def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, seleccionado):
+def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, click, n_fichas, seleccionado):
+    disparador = ctx.triggered_id
+    cambio_seleccion = isinstance(disparador, dict) or set(ctx.triggered_prop_ids) == {"mapa-lugares.clickData"}
+    if isinstance(disparador, dict):
+        if not any(n_fichas):
+            return (no_update,) * 6
+        seleccionado = disparador["id"]
+    elif cambio_seleccion:
+        puntos = (click or {}).get("points") or []
+        if not puntos or not puntos[0].get("customdata"):
+            return (no_update,) * 6
+        seleccionado = puntos[0]["customdata"][0]
     try:
         colecciones = consultar_colecciones()
         lugares = consultar_lugares()
     except sqlite3.Error:
         return no_update, no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
     visibles = filtrar_lugares(lugares, categoria, coleccion, estado, valoracion)
-    opciones = [{"label": ficha(lugar), "value": lugar["id"]} for lugar in visibles]
-    seleccion = seleccionado if any(item["value"] == seleccionado for item in opciones) else None
+    seleccion = seleccionado if any(lugar["id"] == seleccionado for lugar in visibles) else None
+    lista = lista_lugares(visibles, seleccion)
+    if cambio_seleccion:
+        return no_update, lista, seleccion, no_update, no_update, no_update
     if not lugares:
         mensaje = "Todavía no hay lugares guardados."
     elif not visibles:
         mensaje = "Ningún lugar coincide con los filtros."
     else:
         mensaje = "1 lugar en el mapa" if len(visibles) == 1 else f"{len(visibles)} lugares en el mapa"
-    return crear_mapa(visibles), opciones, seleccion, colecciones, colecciones, mensaje
-
-
-@app.callback(
-    Output("selector-lugar", "value", allow_duplicate=True),
-    Input("mapa-lugares", "clickData"),
-    prevent_initial_call=True,
-)
-def seleccionar_marcador(click):
-    puntos = (click or {}).get("points") or []
-    if not puntos or not puntos[0].get("customdata"):
-        return no_update
-    return puntos[0]["customdata"][0]
+    return crear_mapa(visibles), lista, seleccion, colecciones, colecciones, mensaje
 
 
 @app.callback(
     Output("detalle-lugar", "children"),
     Output("boton-editar", "disabled"),
     Output("control-eliminar", "disabled"),
-    Input("selector-lugar", "value"),
+    Input("selector-lugar", "data"),
     Input("actualizacion", "data"),
 )
 def mostrar_detalle(id_lugar, actualizacion):

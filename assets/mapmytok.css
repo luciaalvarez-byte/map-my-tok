@@ -74,12 +74,16 @@ button:disabled { opacity: .5; cursor: default; }
 .leyenda span { width: 9px; height: 9px; border-radius: 50%; }
 .panel-lugares { padding: 14px; }
 .fichas { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; padding: 3px; }
-.fichas > label {
-    display: flex !important; align-items: flex-start; gap: 9px; padding: 10px;
-    border: 1px solid var(--borde); border-radius: 10px; cursor: pointer;
+.fichas > button {
+    display: flex; align-items: flex-start; gap: 9px; padding: 10px;
+    border: 1px solid var(--borde); border-radius: 10px; text-align: left; font-weight: inherit;
 }
-.fichas > label:hover, .fichas > label:has(input:checked) { background: var(--claro); border-color: #86af91; }
-.fichas input { margin: 5px 0 0; accent-color: var(--verde); }
+.fichas > button:hover, .fichas > button[aria-pressed="true"] { background: var(--claro); border-color: #86af91; }
+.fichas > button::before {
+    content: ""; flex: 0 0 13px; height: 13px; margin-top: 5px;
+    border: 1px solid var(--secundario); border-radius: 50%;
+}
+.fichas > button[aria-pressed="true"]::before { background: var(--verde); box-shadow: inset 0 0 0 2px var(--claro); }
 .ficha-contenido { display: grid; gap: 3px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ficha-categoria { font-size: .78rem; font-weight: 750; }
 .ficha-nombre { font-weight: 750; }
