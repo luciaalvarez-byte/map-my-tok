@@ -93,10 +93,11 @@ app.layout = crear_interfaz(crear_mapa([]))
     State("categoria", "value"),
     State("direccion-ubicacion", "value"),
     State("ciudad", "value"),
+    State("video-extraido", "data"),
     prevent_initial_call=True,
 )
 def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
-                        url, seleccionado, nombre, categoria, direccion, ciudad):
+                        url, seleccionado, nombre, categoria, direccion, ciudad, video_anterior):
     if ctx.triggered_id == "boton-anadir":
         url = normalizar_url(url)
         if not url:
@@ -104,6 +105,19 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
         descripcion, canonica = extraer_metadatos(url)
         nombre_detectado, direccion_detectada = extraer_lugar_y_direccion(descripcion)
         ciudad_detectada = extraer_ciudad(descripcion, direccion_detectada)
+        sugeridos = {}
+        if video_anterior and url in (video_anterior["original"], video_anterior["canonica"]):
+            sugeridos = dict.fromkeys(video_anterior.get("campos_sugeridos", []))
+        valores = {}
+        for campo, actual, detectado in (
+            ("nombre", nombre, nombre_detectado),
+            ("direccion", direccion, direccion_detectada),
+            ("ciudad", ciudad, ciudad_detectada),
+        ):
+            valores[campo] = no_update
+            if not actual and detectado and campo not in sugeridos:
+                valores[campo] = detectado
+                sugeridos[campo] = None
         sugerencia = sugerir_categoria(descripcion, nombre or nombre_detectado) if not categoria else None
         if descripcion:
             aviso = ("Revisa los datos de ubicación sugeridos."
@@ -119,11 +133,11 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
             mensaje = html.Div(mensajes)
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
-        return (mensaje, {"original": url, "canonica": canonica}, no_update, no_update,
-                no_update, (nombre_detectado or no_update) if not nombre else no_update,
-                (ciudad_detectada or no_update) if not ciudad else no_update, no_update, no_update,
+        video = {"original": url, "canonica": canonica, "campos_sugeridos": list(sugeridos)}
+        return (mensaje, video, no_update, no_update,
+                no_update, valores["nombre"], valores["ciudad"], no_update, no_update,
                 sugerencia[0] if sugerencia else no_update, *([no_update] * 5),
-                (direccion_detectada or no_update) if not direccion else no_update)
+                valores["direccion"])
 
     if ctx.triggered_id == "boton-editar":
         try:
