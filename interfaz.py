@@ -196,6 +196,7 @@ def crear_interfaz(mapa):
                    "Puedes cambiarla antes de guardar.", className="aviso-clasificacion"),
         ], id="inicio", className="contenedor principal"),
         *[dcc.Store(id=identificador) for identificador in
-          ("lugar-editado", "video-extraido", "ubicacion-encontrada", "nuevo-lugar-guardado")],
+          ("lugar-editado", "video-extraido", "ubicacion-encontrada", "nuevo-lugar-guardado",
+           "url-formulario", "resultado-guardado")],
         dcc.Store(id="actualizacion", data=0),
     ])

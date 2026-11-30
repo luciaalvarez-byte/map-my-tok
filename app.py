@@ -65,6 +65,20 @@ def filtrar_lugares(lugares, categoria, coleccion, estado, valoracion):
 app.layout = crear_interfaz(crear_mapa([]))
 
 
+def coincide_url(url, url_formulario, video):
+    if url == url_formulario:
+        return True
+    return bool(url and url_formulario and video
+                and {url, url_formulario} <= {video["original"], video["canonica"]})
+
+
+def formulario_nuevo(url=no_update, url_formulario=None):
+    return (
+        "", None, "Añadir un lugar", None, url, "", "", None, None, None,
+        None, "Pendiente", 0, "", "", "", url_formulario,
+    )
+
+
 @app.callback(
     Output("mensaje-url", "children"),
     Output("video-extraido", "data"),
@@ -82,26 +96,43 @@ app.layout = crear_interfaz(crear_mapa([]))
     Output("comentarios", "value"),
     Output("nueva-coleccion", "value"),
     Output("direccion-ubicacion", "value"),
+    Output("url-formulario", "data"),
     Input("boton-anadir", "n_clicks"),
     Input("boton-editar", "n_clicks"),
     Input("boton-nuevo", "n_clicks"),
     Input("abrir-editor", "n_clicks"),
     Input("nuevo-lugar-guardado", "data"),
-    State("url-tiktok", "value"),
+    Input("url-tiktok", "value"),
     State("selector-lugar", "value"),
     State("direccion-busqueda", "value"),
     State("categoria", "value"),
     State("direccion-ubicacion", "value"),
     State("ciudad", "value"),
     State("video-extraido", "data"),
+    State("url-formulario", "data"),
+    State("lugar-editado", "data"),
     prevent_initial_call=True,
 )
 def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
-                        url, seleccionado, nombre, categoria, direccion, ciudad, video_anterior):
-    if ctx.triggered_id == "boton-anadir":
-        url = normalizar_url(url)
+                        url, seleccionado, nombre, categoria, direccion, ciudad, video_anterior,
+                        url_formulario, editado):
+    accion = "boton-anadir" if "boton-anadir.n_clicks" in ctx.triggered_prop_ids else ctx.triggered_id
+    url = normalizar_url(url)
+    cambio_video = (url_formulario is not None or editado is not None) and not coincide_url(
+        url, url_formulario, video_anterior
+    )
+    if accion == "url-tiktok":
+        if not url or coincide_url(url, url_formulario, video_anterior):
+            return (no_update,) * 17
+        if cambio_video:
+            return formulario_nuevo(url_formulario=url)
+        return *([no_update] * 16), url
+
+    if accion == "boton-anadir":
         if not url:
-            return "Introduce un enlace a un vídeo de TikTok.", None, *([no_update] * 14)
+            return "Introduce un enlace a un vídeo de TikTok.", *([no_update] * 16)
+        if cambio_video:
+            nombre = direccion = ciudad = categoria = video_anterior = None
         descripcion, canonica = extraer_metadatos(url)
         nombre_detectado, direccion_detectada = extraer_lugar_y_direccion(descripcion)
         ciudad_detectada = extraer_ciudad(descripcion, direccion_detectada)
@@ -125,36 +156,40 @@ def preparar_formulario(n_extraer, n_editar, n_nuevo, n_abrir, nuevo_guardado,
                      else "Introduce el nombre del lugar o su dirección.")
             mensajes = [html.H4("Descripción del vídeo"), html.P(descripcion), html.P(aviso)]
             if sugerencia:
-                categoria_sugerida, baja_confianza = sugerencia
-                etiqueta = "Sugerencia de baja confianza" if baja_confianza else "Categoría sugerida"
-                mensajes.append(html.P(f"{etiqueta}: {categoria_sugerida}. Puedes cambiarla antes de guardar."))
+                mensajes.append(html.P(f"Categoría sugerida: {sugerencia[0]}. Puedes cambiarla antes de guardar."))
             elif not categoria:
                 mensajes.append(html.P("Elige la categoría manualmente."))
             mensaje = html.Div(mensajes)
         else:
             mensaje = "No se obtuvo la descripción. Introduce el nombre del lugar y su ciudad."
         video = {"original": url, "canonica": canonica, "campos_sugeridos": list(sugeridos)}
+        if cambio_video:
+            return (
+                mensaje, video, "Añadir un lugar", None, no_update,
+                nombre_detectado, ciudad_detectada, None, None, sugerencia[0] if sugerencia else None,
+                None, "Pendiente", 0, "", "", direccion_detectada, url,
+            )
         return (mensaje, video, no_update, no_update,
                 no_update, valores["nombre"], valores["ciudad"], no_update, no_update,
                 sugerencia[0] if sugerencia else no_update, *([no_update] * 5),
-                valores["direccion"])
+                valores["direccion"], url if url_formulario is None else no_update)
 
     if ctx.triggered_id == "boton-editar":
         try:
             lugar = next((lugar for lugar in consultar_lugares() if lugar["id"] == seleccionado), None)
         except sqlite3.Error:
-            return "No se pudo leer la base de datos.", *([no_update] * 15)
+            return "No se pudo leer la base de datos.", *([no_update] * 16)
         if lugar is None:
-            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 15)
+            return "Selecciona un lugar guardado para editarlo.", *([no_update] * 16)
         return (
             "", None, f"Editar {lugar['nombre']}", lugar["id"], lugar["url_tiktok"],
             lugar["nombre"], None, lugar["latitud"], lugar["longitud"], lugar["categoria"],
             lugar["coleccion"] or None, lugar["estado"] or "Pendiente",
             lugar["valoracion"] if lugar["valoracion"] is not None else 0,
-            lugar["comentarios"], None, lugar["direccion"],
+            lugar["comentarios"], None, lugar["direccion"], normalizar_url(lugar["url_tiktok"]),
         )
 
-    return "", None, "Añadir un lugar", None, "", "", "", None, None, None, None, "Pendiente", 0, "", "", ""
+    return formulario_nuevo(url="")
 
 
 def referencia_ubicacion(direccion, ciudad):
@@ -177,12 +212,14 @@ def resultado_seleccionado(busqueda, opcion):
     Input("boton-nuevo", "n_clicks"),
     Input("abrir-editor", "n_clicks"),
     Input("nuevo-lugar-guardado", "data"),
+    Input("url-formulario", "data"),
     State("direccion-busqueda", "value"),
     State("direccion-ubicacion", "value"),
     State("ciudad", "value"),
     prevent_initial_call=True,
 )
-def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombre, direccion, ciudad):
+def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado,
+                     url_formulario, nombre, direccion, ciudad):
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
     nombre, direccion, ciudad = ((valor or "").strip() for valor in (nombre, direccion, ciudad))
@@ -200,7 +237,10 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombr
     opciones = [{"label": ficha_ubicacion(lugar), "value": i}
                 for i, lugar in enumerate(resultados)]
     opciones.append({"label": "Usar opciones avanzadas", "value": "manual"})
-    return "Selecciona la ubicación correcta.", {"referencia": referencia_ubicacion(direccion, ciudad), "resultados": resultados}, opciones, None
+    return "Selecciona la ubicación correcta.", {
+        "referencia": referencia_ubicacion(direccion, ciudad), "resultados": resultados,
+        "url": url_formulario,
+    }, opciones, None
 
 
 @app.callback(
@@ -242,7 +282,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
 
 
 @app.callback(
-    Output("mensaje-confirmacion", "children"),
+    Output("resultado-guardado", "data"),
     Output("actualizacion", "data"),
     Output("nuevo-lugar-guardado", "data"),
     Input("boton-confirmar", "n_clicks"),
@@ -254,6 +294,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
     State("lugar-editado", "data"),
     State("selector-lugar", "value"),
     State("url-tiktok", "value"),
+    State("url-formulario", "data"),
     State("video-extraido", "data"),
     State("direccion-busqueda", "value"),
     State("direccion-ubicacion", "value"),
@@ -271,7 +312,7 @@ def mostrar_ubicacion_seleccionada(opcion, busqueda, nombre, direccion, ciudad, 
     prevent_initial_call=True,
 )
 def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualizacion, editado, seleccionado,
-                    url, video, nombre, direccion, ciudad, busqueda, opcion, latitud, longitud,
+                    url, url_formulario, video, nombre, direccion, ciudad, busqueda, opcion, latitud, longitud,
                     categoria, coleccion, nueva_coleccion, estado, valoracion, comentarios):
     accion = ctx.triggered_id
     if accion in {"boton-editar", "boton-nuevo", "abrir-editor"}:
@@ -282,6 +323,11 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
                 return "Selecciona un lugar guardado para eliminarlo.", no_update, no_update
             eliminar_lugar(seleccionado)
             return "Lugar eliminado.", actualizacion + 1, no_update
+        url = normalizar_url(url)
+        if not url:
+            return "Introduce un enlace a un vídeo de TikTok.", no_update, no_update
+        if not coincide_url(url, url_formulario, video) or (busqueda and busqueda.get("url") != url_formulario):
+            return "El enlace ha cambiado. Revisa los datos del nuevo lugar antes de guardar.", no_update, no_update
         if busqueda and opcion is None:
             return "Selecciona un resultado o elige «Usar opciones avanzadas».", no_update, no_update
         direccion = (direccion or "").strip()
@@ -301,7 +347,6 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
                 return "La dirección cambió. Busca y confirma su ubicación o revisa Opciones avanzadas.", no_update, no_update
         if not validar_coordenadas(latitud, longitud):
             return "Selecciona una ubicación o revisa los valores en Opciones avanzadas.", no_update, no_update
-        url = normalizar_url(url)
         if video and url == video["original"]:
             url = video["canonica"]
         coleccion = (nueva_coleccion or "").strip() or coleccion
@@ -315,6 +360,18 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
         return str(error), no_update, no_update
     except sqlite3.Error:
         return "No se pudo guardar el cambio en SQLite. Inténtalo de nuevo.", no_update, no_update
+
+
+@app.callback(
+    Output("mensaje-confirmacion", "children"),
+    Input("resultado-guardado", "data"),
+    Input("url-formulario", "data"),
+    prevent_initial_call=True,
+)
+def mostrar_mensaje_guardado(mensaje, url_formulario):
+    if "resultado-guardado.data" in ctx.triggered_prop_ids:
+        return mensaje
+    return "" if url_formulario else no_update
 
 
 @app.callback(

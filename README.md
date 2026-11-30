@@ -145,9 +145,9 @@ matriz de confusión.
 Las métricas macro promedian el resultado de las seis categorías con el mismo
 peso. Las predicciones de la evaluación siempre eligen una categoría. En el
 formulario se omite la sugerencia si la descripción es demasiado breve o
-tiene poco vocabulario conocido. Con suficiente texto, una puntuación máxima
-inferior a 0,28 se muestra como una sugerencia de baja confianza. La puntuación
-no se interpreta como probabilidad de acierto en vídeos reales. Con cinco ejemplos sintéticos de prueba por clase, la evaluación es
+tiene poco vocabulario conocido. Con suficiente texto, el formulario sugiere
+la categoría mejor puntuada y permite corregirla. Con cinco ejemplos
+sintéticos de prueba por clase, la evaluación es
 exploratoria y no permite estimar de forma fiable el rendimiento en producción.
 
 Para probarlo, inicia la aplicación tras entrenar y pega la URL de un vídeo
