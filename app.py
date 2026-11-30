@@ -12,7 +12,7 @@ from base_datos import (
     eliminar_lugar, guardar_lugar,
 )
 from buscar_coordenadas import buscar_coordenadas, validar_coordenadas
-from interfaz import COLORES, crear_interfaz, ficha
+from interfaz import COLORES, crear_interfaz, ficha, ficha_ubicacion
 from modelo_lugares import sugerir_categoria
 from probar_tiktok import extraer_metadatos, normalizar_url
 from procesar_texto import extraer_pista_ubicacion
@@ -135,6 +135,12 @@ def consulta_ubicacion(nombre, ciudad):
     return ", ".join(parte.strip() for parte in (nombre, ciudad) if parte and parte.strip())
 
 
+def resultado_seleccionado(busqueda, opcion):
+    if busqueda and type(opcion) is int and 0 <= opcion < len(busqueda["resultados"]):
+        return busqueda["resultados"][opcion]
+    return None
+
+
 @app.callback(
     Output("resultado-busqueda", "children"),
     Output("ubicacion-encontrada", "data"),
@@ -153,18 +159,32 @@ def buscar_ubicacion(n_buscar, n_editar, n_nuevo, n_abrir, nuevo_guardado, nombr
     if ctx.triggered_id != "boton-buscar":
         return "", None, [], None
     if not (nombre or "").strip():
-        return "Introduce el nombre o dirección del lugar y su ciudad.", None, [], None
+        return "Escribe el nombre o la dirección del lugar. Puedes añadir la ciudad.", None, [], None
     consulta = consulta_ubicacion(nombre, ciudad)
     try:
         resultados = buscar_coordenadas(consulta)
     except (RequestException, ValueError, KeyError, TypeError):
-        return "El servicio de ubicaciones no está disponible. Puedes introducir coordenadas.", None, [], None
+        return "La búsqueda no está disponible. Inténtalo de nuevo o abre Opciones avanzadas.", None, [], None
     if not resultados:
-        return "Sin resultados. Introduce las coordenadas manualmente.", None, [], None
-    opciones = [{"label": f"{lugar['nombre']} ({lugar['latitud']}, {lugar['longitud']})", "value": i}
+        return "No encontramos coincidencias. Prueba con otro nombre, una dirección o la ciudad.", None, [], None
+    opciones = [{"label": ficha_ubicacion(lugar), "value": i}
                 for i, lugar in enumerate(resultados)]
-    opciones.append({"label": "Usar coordenadas manuales", "value": "manual"})
+    opciones.append({"label": "Usar opciones avanzadas", "value": "manual"})
     return "Selecciona la ubicación correcta.", {"consulta": consulta, "resultados": resultados}, opciones, None
+
+
+@app.callback(
+    Output("ubicacion-seleccionada", "children"),
+    Input("opciones-ubicacion", "value"),
+    Input("ubicacion-encontrada", "data"),
+)
+def mostrar_ubicacion_seleccionada(opcion, busqueda):
+    lugar = resultado_seleccionado(busqueda, opcion)
+    if lugar:
+        return [html.Strong("Ubicación seleccionada"), ficha_ubicacion(lugar)]
+    if opcion == "manual":
+        return "Abre Opciones avanzadas para revisar la ubicación manual."
+    return ""
 
 
 @app.callback(
@@ -208,15 +228,15 @@ def gestionar_lugar(n_guardar, n_eliminar, n_editar, n_nuevo, n_abrir, actualiza
             eliminar_lugar(seleccionado)
             return "Lugar eliminado.", actualizacion + 1, no_update
         if busqueda and opcion is None:
-            return "Selecciona un resultado o elige «Usar coordenadas manuales».", no_update, no_update
+            return "Selecciona un resultado o elige «Usar opciones avanzadas».", no_update, no_update
         if isinstance(opcion, int):
-            if (not busqueda or busqueda["consulta"] != consulta_ubicacion(nombre, ciudad)
-                    or not 0 <= opcion < len(busqueda["resultados"])):
+            lugar = resultado_seleccionado(busqueda, opcion)
+            if not lugar or busqueda["consulta"] != consulta_ubicacion(nombre, ciudad):
                 return "La búsqueda ha cambiado. Vuelve a buscar la ubicación.", no_update, no_update
-            lugar = busqueda["resultados"][opcion]
             latitud, longitud = lugar["latitud"], lugar["longitud"]
+            nombre = lugar["nombre"]
         if not validar_coordenadas(latitud, longitud):
-            return "Selecciona una ubicación o introduce latitud y longitud válidas.", no_update, no_update
+            return "Selecciona una ubicación o revisa los valores en Opciones avanzadas.", no_update, no_update
         url = normalizar_url(url)
         if video and url == video["original"]:
             url = video["canonica"]

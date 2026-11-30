@@ -67,6 +67,18 @@ def panel_filtros():
     ], className="panel filtros")
 
 
+def ficha_ubicacion(lugar):
+    localidad = ", ".join(dict.fromkeys(filter(None, (lugar.get("ciudad"), lugar.get("pais")))))
+    return html.Span([
+        html.Span(className="icono-ubicacion", **{"aria-hidden": "true"}),
+        html.Span([
+            html.Strong(lugar["nombre"]),
+            html.Span(lugar["direccion"]) if lugar.get("direccion") else None,
+            html.Span(localidad) if localidad else None,
+        ], className="datos-ubicacion"),
+    ], className="ficha-ubicacion")
+
+
 def formulario():
     return html.Section([
         html.H2(id="titulo-formulario", children="Añadir un lugar"),
@@ -79,15 +91,21 @@ def formulario():
             ]),
             html.Fieldset([
                 html.Legend("Ubicación"),
-                campo("Nombre del lugar o dirección",
-                      dcc.Input(id="direccion-busqueda", type="text", placeholder="Ej. Hotel Claridge")),
-                campo("Ciudad", dcc.Input(id="ciudad", type="text", placeholder="Ej. Madrid")),
-                html.Button("Buscar ubicación", id="boton-buscar"),
+                html.Div([
+                    campo("Buscar restaurante, cafetería o lugar",
+                          dcc.Input(id="direccion-busqueda", type="search",
+                                    placeholder="Buscar restaurante, cafetería o lugar")),
+                    campo("Ciudad (opcional)", dcc.Input(id="ciudad", type="text", placeholder="Ej. Madrid")),
+                    html.Button("Buscar ubicación", id="boton-buscar"),
+                ], className="buscador-ubicacion"),
                 html.Div(id="resultado-busqueda", role="status", className="aviso"),
-                dcc.RadioItems(id="opciones-ubicacion", className="opciones-ubicacion"),
+                dcc.RadioItems(id="opciones-ubicacion", className="opciones-ubicacion",
+                               labelClassName="opcion-ubicacion"),
+                html.Div(id="ubicacion-seleccionada", role="status", className="ubicacion-seleccionada"),
                 html.Details([
-                    html.Summary("Coordenadas manuales"),
-                    html.P("Si hay resultados de búsqueda, selecciona «Usar coordenadas manuales»."),
+                    html.Summary("Opciones avanzadas"),
+                    html.P("Introduce las coordenadas si no encuentras el lugar. Si hay resultados, "
+                           "selecciona «Usar opciones avanzadas» para utilizar estos valores."),
                     html.Div([
                         campo("Latitud", dcc.Input(id="latitud", type="number", min=-90, max=90, step="any")),
                         campo("Longitud", dcc.Input(id="longitud", type="number", min=-180, max=180, step="any")),

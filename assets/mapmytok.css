@@ -102,7 +102,31 @@ button:disabled { opacity: .5; cursor: default; }
 .pasos details p { color: var(--secundario); font-size: .84rem; padding-block: 8px; }
 .campos-dobles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .atribucion { font-size: .78rem; color: var(--secundario); }
-.opciones-ubicacion > label { display: block !important; margin-block: 5px; overflow-wrap: anywhere; }
+.buscador-ubicacion { padding: 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--claro); }
+.buscador-ubicacion .campo:first-child > label { color: var(--verde); }
+.buscador-ubicacion .campo:first-child > input { border-color: #86af91; }
+.opciones-ubicacion { display: grid; gap: 6px; }
+.opcion-ubicacion {
+    display: flex !important; align-items: center; gap: 8px; padding: 7px;
+    border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; overflow-wrap: anywhere;
+}
+.opcion-ubicacion:hover, .opcion-ubicacion:has(input:checked) { background: var(--claro); border-color: #86af91; }
+.opcion-ubicacion input { margin: 0; accent-color: var(--verde); }
+.ficha-ubicacion { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.datos-ubicacion { display: grid; min-width: 0; gap: 2px; color: var(--secundario); font-size: .84rem; }
+.datos-ubicacion strong { color: var(--tinta); font-size: .9rem; }
+.icono-ubicacion {
+    position: relative; flex: 0 0 15px; height: 15px; margin: 4px 2px 5px;
+    background: var(--verde); border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+}
+.icono-ubicacion::after {
+    content: ""; position: absolute; inset: 5px; background: white; border-radius: 50%;
+}
+.ubicacion-seleccionada:not(:empty) {
+    display: grid; gap: 6px; padding: 9px; margin-top: 8px;
+    background: var(--claro); border-radius: 9px; color: var(--verde); overflow-wrap: anywhere;
+}
+.opciones-ubicacion:not(:empty), .ubicacion-seleccionada:not(:empty) { margin-bottom: 8px; }
 .aviso:not(:empty) { color: var(--verde); padding-block: 6px; overflow-wrap: anywhere; }
 .aviso h4 { margin: 6px 0; }
 .pie-formulario { margin-top: 14px; }
