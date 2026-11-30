@@ -207,6 +207,6 @@ def crear_interfaz(mapa):
         ], id="inicio", className="contenedor principal"),
         *[dcc.Store(id=identificador) for identificador in
           ("lugar-editado", "video-extraido", "ubicacion-encontrada", "nuevo-lugar-guardado",
-           "url-formulario", "resultado-guardado", "selector-lugar")],
+           "url-formulario", "resultado-guardado", "selector-lugar", "solicitud-seleccion", "estado-mapa")],
         dcc.Store(id="actualizacion", data=0),
     ])

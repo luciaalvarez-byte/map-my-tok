@@ -1,4 +1,5 @@
 import sqlite3
+from time import time_ns
 from urllib.parse import urlencode
 
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
@@ -408,50 +409,67 @@ def limpiar_filtros(n_mostrar, n_limpiar):
 
 
 @app.callback(
+    Output("solicitud-seleccion", "data"),
+    Input({"tipo": "ficha-lugar", "id": ALL}, "n_clicks"),
+    Input("mapa-lugares", "clickData"),
+    prevent_initial_call=True,
+)
+def solicitar_seleccion(n_fichas, click):
+    disparador = ctx.triggered_id
+    if isinstance(disparador, dict):
+        pulsacion = next((entrada["value"] for entrada in ctx.inputs_list[0]
+                          if entrada["id"] == disparador), None)
+        if not pulsacion:
+            return no_update
+        id_lugar = disparador["id"]
+    else:
+        puntos = (click or {}).get("points") or []
+        if not puntos or not puntos[0].get("customdata"):
+            return no_update
+        id_lugar = puntos[0]["customdata"][0]
+    return {"id": id_lugar, "evento": time_ns()}
+
+
+@app.callback(
     Output("mapa-lugares", "figure"),
     Output("lista-lugares", "children"),
     Output("selector-lugar", "data"),
     Output("filtro-coleccion", "options"),
     Output("coleccion", "options"),
     Output("mensaje-lista", "children"),
+    Output("estado-mapa", "data"),
     Input("actualizacion", "data"),
     Input("filtro-categoria", "value"),
     Input("filtro-coleccion", "value"),
     Input("filtro-estado", "value"),
     Input("filtro-valoracion", "value"),
-    Input("mapa-lugares", "clickData"),
-    Input({"tipo": "ficha-lugar", "id": ALL}, "n_clicks"),
+    Input("solicitud-seleccion", "data"),
     State("selector-lugar", "data"),
+    State("estado-mapa", "data"),
 )
-def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, click, n_fichas, seleccionado):
-    disparador = ctx.triggered_id
-    cambio_seleccion = isinstance(disparador, dict) or set(ctx.triggered_prop_ids) == {"mapa-lugares.clickData"}
-    if isinstance(disparador, dict):
-        if not any(n_fichas):
-            return (no_update,) * 6
-        seleccionado = disparador["id"]
-    elif cambio_seleccion:
-        puntos = (click or {}).get("points") or []
-        if not puntos or not puntos[0].get("customdata"):
-            return (no_update,) * 6
-        seleccionado = puntos[0]["customdata"][0]
+def actualizar_mapa(actualizacion, categoria, coleccion, estado, valoracion, solicitud,
+                    seleccionado, estado_mapa):
+    cambios = set(ctx.triggered_prop_ids)
+    estado_actual = [actualizacion, categoria, coleccion, estado, valoracion]
+    if solicitud and "solicitud-seleccion.data" in cambios:
+        seleccionado = solicitud["id"]
     try:
         colecciones = consultar_colecciones()
         lugares = consultar_lugares()
     except sqlite3.Error:
-        return no_update, no_update, no_update, no_update, no_update, "No se pudo abrir la base de datos."
+        return (no_update,) * 5 + ("No se pudo abrir la base de datos.", no_update)
     visibles = filtrar_lugares(lugares, categoria, coleccion, estado, valoracion)
     seleccion = seleccionado if any(lugar["id"] == seleccionado for lugar in visibles) else None
     lista = lista_lugares(visibles, seleccion)
-    if cambio_seleccion:
-        return no_update, lista, seleccion, no_update, no_update, no_update
+    if cambios == {"solicitud-seleccion.data"} and estado_mapa == estado_actual:
+        return no_update, lista, seleccion, no_update, no_update, no_update, no_update
     if not lugares:
         mensaje = "Todavía no hay lugares guardados."
     elif not visibles:
         mensaje = "Ningún lugar coincide con los filtros."
     else:
         mensaje = "1 lugar en el mapa" if len(visibles) == 1 else f"{len(visibles)} lugares en el mapa"
-    return crear_mapa(visibles), lista, seleccion, colecciones, colecciones, mensaje
+    return crear_mapa(visibles), lista, seleccion, colecciones, colecciones, mensaje, estado_actual
 
 
 @app.callback(
